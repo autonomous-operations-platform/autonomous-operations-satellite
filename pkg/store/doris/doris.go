@@ -273,9 +273,6 @@ func (s *DorisStore) QueryTelemetryByTime(ctx context.Context, q store.Telemetry
 		return store.QueryResult[store.TelemetryRecord]{}, store.ErrStoreClosed
 	}
 
-	// timeCol is one of a fixed allowlist (received_at | source_time), resolved
-	// from the query's TimeField enum — never caller free-text — so it is safe
-	// to interpolate into the SQL.
 	timeCol := "received_at"
 	if q.TimeField == store.BySourceTime {
 		timeCol = "source_time"
