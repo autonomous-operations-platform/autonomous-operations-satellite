@@ -105,8 +105,8 @@ The image is a minimal Ubuntu; the Determinate Nix installer needs a few tools t
 and verify itself:
 
 ```bash
-apt-get update -qq && DEBIAN_FRONTEND=noninteractive \
-  apt-get install -y curl xz-utils ca-certificates
+apt-get update -qq 
+DEBIAN_FRONTEND=noninteractive apt-get install -y curl xz-utils ca-certificates
 ```
 
 ## Step 3 — Install Nix
@@ -116,8 +116,7 @@ The container runs real systemd, so the installer wires the Nix daemon as a syst
 service and enables flakes by default:
 
 ```bash
-curl --proto '=https' --tlsv1.2 -sSfL https://install.determinate.systems/nix \
-  | sh -s -- install linux --no-confirm
+curl --proto '=https' --tlsv1.2 -sSfL https://install.determinate.systems/nix \ | sh -s -- install linux --no-confirm
 ```
 
 The installer edits the shell profile, but your current shell was started before that, so
@@ -179,7 +178,7 @@ binary. The result is a static Go executable:
 
 ```bash
 B=$(nix build ".#packages.$NIX_SYSTEM.satellite" --print-out-paths --no-link)
-file "$B"/bin/f5-vlan-demo-satellite
+ls -l "$B"/bin/f5-vlan-demo-satellite
 timeout 5 "$B"/bin/f5-vlan-demo-satellite --help || true
 ```
 
