@@ -2,13 +2,14 @@
 #
 # The NixOS modules (module.nix, doris-module.nix) only run under nixos-rebuild. This
 # package makes the SAME stack — the AOS satellite plus its Apache Doris FE+BE — run on any
-# systemd Linux that has Nix (Ubuntu, Debian, Fedora, RHEL, …). It generates four plain
+# systemd Linux that has Nix (Ubuntu, Debian, Fedora, RHEL, …). It generates five plain
 # systemd unit files plus a `aos-ctl.sh install/uninstall` script that symlinks them into
 # place. The Doris runtime logic is shared with the NixOS module via doris-scripts.nix, so
 # the hard-won lessons (writable DORIS_HOME, routable priority_networks, AF_NETLINK/
 # getifaddrs, NSS resolution, BE registration) live in exactly one place.
 #
 # Units generated:
+#   doris-swapoff.service — disables swap before BE starts (BE refuses to run with swap on).
 #   doris-fe.service / doris-be.service / doris-register-be.service — the datastore.
 #   aos-satellite.service — the satellite, ordered AFTER doris-register-be so a single
 #     `systemctl start` brings the whole stack up in order. Doris is a SERVICE dependency
@@ -176,8 +177,8 @@ let
   beService = ''
     [Unit]
     Description=Apache Doris Backend
-    After=network-online.target
-    Wants=network-online.target
+    After=network-online.target doris-swapoff.service
+    Wants=network-online.target doris-swapoff.service
 
     [Service]
     Type=simple
@@ -212,6 +213,30 @@ let
     User=${user}
     Group=${group}
     ExecStart=${registerScript}
+
+    [Install]
+    WantedBy=multi-user.target
+  '';
+
+  # Apache Doris BE refuses to start (or aborts almost immediately with a non-zero exit)
+  # when swap is enabled, because swapping destroys its latency guarantees. `swapoff -a`
+  # is runtime-only and does not survive a reboot, so disable swap via a oneshot unit
+  # ordered before doris-be on every boot. Idempotent: a no-op when swap is already off.
+  #
+  # NOTE: this toggles the *kernel's* swap state, which in a container is the HOST's swap.
+  # On WSL2 / Docker Desktop the VM may re-enable swap outside this unit's boot sequence;
+  # the durable root fix there is `swap=0` in the host's .wslconfig (see docs/run-on-ubuntu.md).
+  swapoffService = ''
+    [Unit]
+    Description=Disable swap for Apache Doris BE
+    DefaultDependencies=no
+    After=local-fs.target
+    Before=doris-be.service
+
+    [Service]
+    Type=oneshot
+    RemainAfterExit=true
+    ExecStart=${pkgs.util-linux}/bin/swapoff -a
 
     [Install]
     WantedBy=multi-user.target
@@ -299,8 +324,8 @@ let
     UNIT_DIR=/etc/systemd/system
     SYSCTL_DIR=/etc/sysctl.d
     SYSUSERS_DIR=/etc/sysusers.d
-    # Order matters for enable --now: datastore first, satellite last.
-    UNITS="doris-fe.service doris-be.service doris-register-be.service aos-satellite.service"
+    # Order matters for enable --now: swap off first, datastore next, satellite last.
+    UNITS="doris-swapoff.service doris-fe.service doris-be.service doris-register-be.service aos-satellite.service"
     DORIS_USER=${lib.escapeShellArg user}
     DORIS_GROUP=${lib.escapeShellArg group}
     STATE=${lib.escapeShellArg stateBase}
@@ -358,6 +383,7 @@ pkgs.runCommand "satellite-systemd"
   }
   ''
     mkdir -p "$out/systemd" "$out/sysctl.d" "$out/sysusers.d"
+    cp ${pkgs.writeText "doris-swapoff.service" swapoffService} "$out/systemd/doris-swapoff.service"
     cp ${pkgs.writeText "doris-fe.service" feService}            "$out/systemd/doris-fe.service"
     cp ${pkgs.writeText "doris-be.service" beService}            "$out/systemd/doris-be.service"
     cp ${pkgs.writeText "doris-register-be.service" registerBeService} "$out/systemd/doris-register-be.service"

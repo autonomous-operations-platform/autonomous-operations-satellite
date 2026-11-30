@@ -255,10 +255,10 @@ nix build ".#packages.$NIX_SYSTEM.satellite-systemd" -o /tmp/satellite-systemd
 ```
 
 `aos-ctl.sh install` creates the `aos-satellite` user, drops the
-`vm.max_map_count=2000000` sysctl, symlinks **four** units into `/etc/systemd/system`, and
-`systemctl enable --now`s them in order: `doris-fe`, `doris-be`, `doris-register-be`, then
-`aos-satellite`. The Doris units carry absolute `/nix/store` paths and set everything Doris
-needs on a non-NixOS host:
+`vm.max_map_count=2000000` sysctl, symlinks **five** units into `/etc/systemd/system`, and
+`systemctl enable --now`s them in order: `doris-swapoff`, `doris-fe`, `doris-be`,
+`doris-register-be`, then `aos-satellite`. The Doris units carry absolute `/nix/store` paths
+and set everything Doris needs on a non-NixOS host:
 
 - `JAVA_HOME` → Nix `jdk17`, `LD_LIBRARY_PATH` → Nix glibc (so BE finds its NSS modules),
 - `TZDIR` → Nix `tzdata` (BE aborts with *"Cannot find system tzfile"* without it),
@@ -266,7 +266,9 @@ needs on a non-NixOS host:
   the unit's `WorkingDirectory`, or it crash-loops with `200/CHDIR`),
 - `priority_networks` derived from the real route (never loopback — a loopback BE can't be
   reached by the FE's DNS cache and reports zero capacity),
-- `RestrictAddressFamilies=…AF_NETLINK` (BE's `getifaddrs()` needs it).
+- `RestrictAddressFamilies=…AF_NETLINK` (BE's `getifaddrs()` needs it),
+- swap disabled via `doris-swapoff.service` (a oneshot `swapoff -a` ordered before
+  `doris-be` — BE exits with `status=1` almost immediately when swap is enabled).
 
 The `aos-satellite.service` unit runs the verified satellite binary as the `aos-satellite`
 user, hardened the same way as the NixOS module (dedicated user, seccomp allowlist, no
@@ -280,6 +282,21 @@ Doris over TCP, so its closure stays just itself.)
 > starts after it. On first boot the FE takes ~1–2 min to initialize before the chain
 > completes. The satellite's own DB-retry loop (plus `Restart=on-failure`) is the real
 > readiness gate.
+
+> **Swap and `doris-be` (esp. Windows / WSL2).** Doris BE refuses to run with swap
+> enabled; symptom is `doris-be.service: Main process exited, code=exited, status=1/FAILURE`
+> within ~1s, with the real cause in `/var/lib/doris/be/log/be.out`. The installer's
+> `doris-swapoff.service` runs `swapoff -a` before BE each boot and fixes this in most
+> cases. In a container, swap belongs to the **host**, so on **Docker Desktop / WSL2** the
+> VM may re-enable it outside the container's boot sequence. The durable root fix there is
+> to disable swap for the whole WSL2 backend: add
+> ```ini
+> [wsl2]
+> swap=0
+> ```
+> to `%UserProfile%\.wslconfig` on the Windows host, then `wsl --shutdown` and restart
+> Docker Desktop. This is a host-side change (it affects all WSL2 workloads), so it is the
+> user's call rather than something the installer does.
 
 ### 5c. Confirm the cluster is healthy
 
