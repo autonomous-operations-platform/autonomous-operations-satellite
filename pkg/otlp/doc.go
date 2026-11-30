@@ -19,9 +19,11 @@
 // Log bodies are not parsed, and no metric name, span name, or severity is
 // added.
 //
-// The payload is the JSON encoding of the record's OTLPLogRecord,
-// OTLPMetricDataPoint, or OTLPSpan, so an observer can json.Unmarshal it
-// into that type.
+// The payload is a JSON envelope with keys resource, scope, and logRecord,
+// metric, or span. It uses OTLP JSON encoding but holds one data point, so
+// OTLP parsers cannot read it. A metric holds its kind key, such as gauge,
+// with a single dataPoint. The envelope drops what the OTLP types here do
+// not model.
 //
 // Values follow OTLP/JSON, the protobuf JSON mapping with integer enums.
 // Any other value, such as a fractional integer or an enum name, rejects the

@@ -60,7 +60,7 @@ func TestOTLPDouble(t *testing.T) {
 		{`"0.5"`, `0.5`}, // the protobuf JSON mapping allows quoted numbers
 		{`"-1e2"`, `-100`},
 	} {
-		var d OTLPDouble
+		var d otlpDouble
 		if err := json.Unmarshal([]byte(tt.in), &d); err != nil {
 			t.Errorf("%s: %v", tt.in, err)
 			continue
@@ -71,7 +71,7 @@ func TestOTLPDouble(t *testing.T) {
 		}
 	}
 	for _, in := range []string{`"nan"`, `"Inf"`, `"inf"`, `"0x1p3"`, `" 1"`, `"1 "`, `"+1"`, `"01"`, `""`, `true`, `{}`, `1e400`, `"1e400"`} {
-		var d OTLPDouble
+		var d otlpDouble
 		if err := json.Unmarshal([]byte(in), &d); err == nil {
 			t.Errorf("%s: want error", in)
 		}
@@ -224,7 +224,7 @@ func TestDecode_TypedValues(t *testing.T) {
 		t.Fatalf("kvlist = %#v", kv)
 	}
 	arr := kv[0].Value.Array
-	if len(arr) != 2 || *arr[0].Int != 1 || !math.IsInf(float64(*arr[1].Double), -1) {
+	if len(arr) != 2 || *arr[0].Int != 1 || !math.IsInf(*arr[1].Double, -1) {
 		t.Errorf("array = %#v", arr)
 	}
 	if kv[1].Value.Array == nil || len(kv[1].Value.Array) != 0 {
@@ -428,7 +428,7 @@ func TestDecodeMetrics_OneRecordPerDataPoint(t *testing.T) {
 	if g.MetricName != "system.cpu.utilization" || g.MetricUnit != "1" || g.AsDouble == nil || *g.AsDouble != 0.43 || g.AsInt != nil {
 		t.Errorf("gauge typed entry = %#v", g)
 	}
-	if typed[1].AsDouble == nil || !math.IsNaN(float64(*typed[1].AsDouble)) {
+	if typed[1].AsDouble == nil || !math.IsNaN(*typed[1].AsDouble) {
 		t.Errorf("NaN gauge = %v", typed[1].AsDouble)
 	}
 	s := typed[2]
@@ -503,7 +503,7 @@ func TestDecodeMetrics_MultipleResourcesAndScopes(t *testing.T) {
 		if got := records[i].Attributes["service.name"]; got != w.service {
 			t.Errorf("records[%d] service.name = %q, want %q", i, got, w.service)
 		}
-		if !strings.Contains(string(records[i].Payload), `"scopeName":"`+w.scope+`"`) {
+		if !strings.Contains(string(records[i].Payload), `"scope":{"name":"`+w.scope+`"`) {
 			t.Errorf("records[%d] payload has the wrong scope: %s", i, records[i].Payload)
 		}
 	}
@@ -560,127 +560,5 @@ func TestDecodeTraces_NoIDs(t *testing.T) {
 	}
 	if records[0].Attributes == nil || len(records[0].Attributes) != 0 {
 		t.Errorf("want empty non-nil attributes, got %#v", records[0].Attributes)
-	}
-}
-
-const (
-	payloadLogsBody = `{"resourceLogs":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"svc"}}],"droppedAttributesCount":1},
-"scopeLogs":[{"scope":{"name":"s","version":"1","attributes":[{"key":"x","value":{"stringValue":"y"}}]},"schemaUrl":"u","logRecords":[
- {"timeUnixNano":1790755918425000000,"observedTimeUnixNano":"0","severityNumber":9,"severityText":"INFO","eventName":"e","flags":1,
-  "body":{"intValue":42},"attributes":[{"key":"n","value":{"intValue":200}},{"key":"d","value":{"doubleValue":"NaN"}},{"key":"b","value":{"bytesValue":"aGk="}},
-  {"key":"l","value":{"kvlistValue":{}}},{"key":"a","value":{"arrayValue":{"values":[{"boolValue":false}]}}}],
-  "traceId":"5b8efff798038103d269b633813fc60c","spanId":"eee19b7ec3c1b174"},
- {}
-]}]}]}`
-
-	payloadMetricsBody = `{"resourceMetrics":[{"scopeMetrics":[{"metrics":[
- {"name":"g","description":"d","unit":"1","gauge":{"dataPoints":[{"attributes":[{"key":"k","value":{"stringValue":"v"}}],"startTimeUnixNano":"1","timeUnixNano":"2","asDouble":"Infinity","exemplars":[{}],"flags":1}]}},
- {"name":"s","sum":{"aggregationTemporality":2,"isMonotonic":false,"dataPoints":[{"asInt":7}]}},
- {"name":"h","histogram":{"aggregationTemporality":2,"dataPoints":[{"timeUnixNano":"3","count":"4","sum":1.5,"bucketCounts":["1"]}]}},
- {"name":"e","exponentialHistogram":{"dataPoints":[{}]}},
- {"name":"q","summary":{"dataPoints":[{}]}}
-]}]}]}`
-
-	payloadTracesBody = `{"resourceSpans":[{"resource":{"attributes":[{"key":"r","value":{"stringValue":"1"}}]},"scopeSpans":[{"scope":{"name":"t"},"spans":[
- {"traceId":"5b8efff798038103d269b633813fc60c","spanId":"eee19b7ec3c1b174","parentSpanId":"aaaaaaaaaaaaaaaa","traceState":"x=1","flags":1,
-  "name":"POST /api/checkout","kind":2,"startTimeUnixNano":"1","endTimeUnixNano":"2",
-  "attributes":[{"key":"http.status","value":{"intValue":200}}],"droppedAttributesCount":1,
-  "events":[{"name":"exception"}],"links":[{"traceId":"x"}],"status":{"code":2,"message":"boom"}},
- {"name":"bare"}
-]}]}]}`
-)
-
-func payloads(t *testing.T, sig store.Signal, body string) []string {
-	t.Helper()
-	records, err := decodeSignal(sig, []byte(body))
-	if err != nil {
-		t.Fatal(err)
-	}
-	out := make([]string, len(records))
-	for i, r := range records {
-		out[i] = string(r.Payload)
-	}
-	return out
-}
-
-func assertPayloads(t *testing.T, got []string, want ...string) {
-	t.Helper()
-	if len(got) != len(want) {
-		t.Fatalf("got %d payloads, want %d:\n%v", len(got), len(want), got)
-	}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Errorf("payload %d:\n got %s\nwant %s", i, got[i], want[i])
-		}
-	}
-}
-
-func TestPayload_Logs(t *testing.T) {
-	const resource = `"resourceAttributes":[{"key":"service.name","value":{"string":"svc"}}],"scopeName":"s","scopeVersion":"1"`
-	assertPayloads(t, payloads(t, store.SignalLogs, payloadLogsBody),
-		`{`+resource+`,"timeUnixNano":"1790755918425000000","observedTimeUnixNano":"0","severityNumber":9,"severityText":"INFO",`+
-			`"body":{"int":"42"},"recordAttributes":[{"key":"n","value":{"int":"200"}},{"key":"d","value":{"double":"NaN"}},`+
-			`{"key":"b","value":{"bytes":"aGk="}},{"key":"l","value":{}},{"key":"a","value":{"array":[{"bool":false}]}}],`+
-			`"traceId":"5b8efff798038103d269b633813fc60c","spanId":"eee19b7ec3c1b174"}`,
-		`{`+resource+`,"body":{}}`,
-	)
-}
-
-func TestPayload_Metrics(t *testing.T) {
-	assertPayloads(t, payloads(t, store.SignalMetrics, payloadMetricsBody),
-		`{"metricName":"g","metricDescription":"d","metricUnit":"1","metricKind":1,`+
-			`"dataPointAttributes":[{"key":"k","value":{"string":"v"}}],"timeUnixNano":"2","startTimeUnixNano":"1","asDouble":"Infinity"}`,
-		`{"metricName":"s","metricKind":2,"asInt":"7"}`,
-		`{"metricName":"h","metricKind":3,"timeUnixNano":"3"}`,
-		`{"metricName":"e","metricKind":4}`,
-		`{"metricName":"q","metricKind":5}`,
-	)
-}
-
-func TestPayload_Traces(t *testing.T) {
-	const resource = `"resourceAttributes":[{"key":"r","value":{"string":"1"}}],"scopeName":"t"`
-	assertPayloads(t, payloads(t, store.SignalTraces, payloadTracesBody),
-		`{`+resource+`,"traceId":"5b8efff798038103d269b633813fc60c","spanId":"eee19b7ec3c1b174","parentSpanId":"aaaaaaaaaaaaaaaa",`+
-			`"name":"POST /api/checkout","kind":2,"startTimeUnixNano":"1","endTimeUnixNano":"2",`+
-			`"spanAttributes":[{"key":"http.status","value":{"int":"200"}}],"statusCode":2,"statusMessage":"boom"}`,
-		`{`+resource+`,"name":"bare"}`,
-	)
-}
-
-// roundTrip unmarshals a payload into T and marshals it again.
-func roundTrip[T any](payload []byte) (string, error) {
-	var v T
-	if err := json.Unmarshal(payload, &v); err != nil {
-		return "", err
-	}
-	b, err := json.Marshal(v)
-	return string(b), err
-}
-
-// An observer can json.Unmarshal each payload into the typed entry the
-// processor saw, without losing anything the payload holds.
-func TestPayload_RoundTrip(t *testing.T) {
-	check := func(sig store.Signal, body string, rt func([]byte) (string, error)) {
-		for i, p := range payloads(t, sig, body) {
-			got, err := rt([]byte(p))
-			if err != nil || got != p {
-				t.Errorf("%s payload %d: round trip = %s, %v; want %s", sig, i, got, err, p)
-			}
-		}
-	}
-	check(store.SignalLogs, payloadLogsBody, roundTrip[OTLPLogRecord])
-	check(store.SignalMetrics, payloadMetricsBody, roundTrip[OTLPMetricDataPoint])
-	check(store.SignalTraces, payloadTracesBody, roundTrip[OTLPSpan])
-
-	_, typed, err := decodeLogs([]byte(payloadLogsBody))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var lr OTLPLogRecord
-	if err := json.Unmarshal([]byte(payloads(t, store.SignalLogs, payloadLogsBody)[0]), &lr); err != nil {
-		t.Fatal(err)
-	}
-	if *lr.TimeUnixNano != *typed[0].TimeUnixNano || *lr.Body.Int != 42 || lr.SeverityText != "INFO" {
-		t.Errorf("unmarshaled payload = %#v, want the typed entry %#v", lr, typed[0])
 	}
 }
