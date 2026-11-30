@@ -212,7 +212,7 @@ func TestHandler_Gzip(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("got %d", rec.Code)
 	}
-	if _, records := st.snapshot(); len(records) != 1 || !strings.Contains(string(records[0].Payload), `"body":{"stringValue":"hello"}`) {
+	if _, records := st.snapshot(); len(records) != 1 || !strings.Contains(string(records[0].Payload), `"body":{"string":"hello"}`) {
 		t.Errorf("records = %v", records)
 	}
 }

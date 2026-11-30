@@ -60,7 +60,7 @@ func TestOTLPDouble(t *testing.T) {
 		{`"0.5"`, `0.5`}, // the protobuf JSON mapping allows quoted numbers
 		{`"-1e2"`, `-100`},
 	} {
-		var d otlpDouble
+		var d OTLPDouble
 		if err := json.Unmarshal([]byte(tt.in), &d); err != nil {
 			t.Errorf("%s: %v", tt.in, err)
 			continue
@@ -71,7 +71,7 @@ func TestOTLPDouble(t *testing.T) {
 		}
 	}
 	for _, in := range []string{`"nan"`, `"Inf"`, `"inf"`, `"0x1p3"`, `" 1"`, `"1 "`, `"+1"`, `"01"`, `""`, `true`, `{}`, `1e400`, `"1e400"`} {
-		var d otlpDouble
+		var d OTLPDouble
 		if err := json.Unmarshal([]byte(in), &d); err == nil {
 			t.Errorf("%s: want error", in)
 		}
@@ -224,7 +224,7 @@ func TestDecode_TypedValues(t *testing.T) {
 		t.Fatalf("kvlist = %#v", kv)
 	}
 	arr := kv[0].Value.Array
-	if len(arr) != 2 || *arr[0].Int != 1 || !math.IsInf(*arr[1].Double, -1) {
+	if len(arr) != 2 || *arr[0].Int != 1 || !math.IsInf(float64(*arr[1].Double), -1) {
 		t.Errorf("array = %#v", arr)
 	}
 	if kv[1].Value.Array == nil || len(kv[1].Value.Array) != 0 {
@@ -428,7 +428,7 @@ func TestDecodeMetrics_OneRecordPerDataPoint(t *testing.T) {
 	if g.MetricName != "system.cpu.utilization" || g.MetricUnit != "1" || g.AsDouble == nil || *g.AsDouble != 0.43 || g.AsInt != nil {
 		t.Errorf("gauge typed entry = %#v", g)
 	}
-	if typed[1].AsDouble == nil || !math.IsNaN(*typed[1].AsDouble) {
+	if typed[1].AsDouble == nil || !math.IsNaN(float64(*typed[1].AsDouble)) {
 		t.Errorf("NaN gauge = %v", typed[1].AsDouble)
 	}
 	s := typed[2]
@@ -503,7 +503,7 @@ func TestDecodeMetrics_MultipleResourcesAndScopes(t *testing.T) {
 		if got := records[i].Attributes["service.name"]; got != w.service {
 			t.Errorf("records[%d] service.name = %q, want %q", i, got, w.service)
 		}
-		if !strings.Contains(string(records[i].Payload), `"scope":{"name":"`+w.scope+`"`) {
+		if !strings.Contains(string(records[i].Payload), `"scopeName":"`+w.scope+`"`) {
 			t.Errorf("records[%d] payload has the wrong scope: %s", i, records[i].Payload)
 		}
 	}

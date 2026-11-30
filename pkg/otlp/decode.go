@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
-	"math"
 	"strconv"
 	"strings"
 
@@ -19,7 +18,7 @@ import (
 type anyValue struct {
 	StringValue *string      `json:"stringValue"`
 	IntValue    *json.Number `json:"intValue"`
-	DoubleValue *otlpDouble  `json:"doubleValue"`
+	DoubleValue *OTLPDouble  `json:"doubleValue"`
 	BoolValue   *bool        `json:"boolValue"`
 	ArrayValue  *struct {
 		Values []anyValue `json:"values"`
@@ -40,8 +39,8 @@ type resource struct {
 }
 
 type scope struct {
-	Name    string `json:"name,omitempty"`
-	Version string `json:"version,omitempty"`
+	Name    string `json:"name"`
+	Version string `json:"version"`
 }
 
 type logRecord struct {
@@ -60,7 +59,7 @@ type dataPoint struct {
 	Attributes        []keyValue   `json:"attributes"`
 	StartTimeUnixNano json.Number  `json:"startTimeUnixNano"`
 	TimeUnixNano      json.Number  `json:"timeUnixNano"`
-	AsDouble          *otlpDouble  `json:"asDouble"`
+	AsDouble          *OTLPDouble  `json:"asDouble"`
 	AsInt             *json.Number `json:"asInt"`
 }
 
@@ -93,49 +92,6 @@ type span struct {
 		Message string `json:"message"`
 		Code    int32  `json:"code"`
 	} `json:"status"`
-}
-
-// otlpDouble reads a number, a quoted number, "NaN", "Infinity", or
-// "-Infinity", as the protobuf JSON mapping allows.
-type otlpDouble float64
-
-var errInvalidDouble = errors.New("otlp: invalid double")
-
-func (d *otlpDouble) UnmarshalJSON(b []byte) error {
-	switch string(b) {
-	case `"NaN"`:
-		*d = otlpDouble(math.NaN())
-	case `"Infinity"`:
-		*d = otlpDouble(math.Inf(1))
-	case `"-Infinity"`:
-		*d = otlpDouble(math.Inf(-1))
-	default:
-		// json.Number takes only JSON number syntax; ParseFloat alone
-		// would also take "inf" or "0x1p3".
-		var n json.Number
-		if json.Unmarshal(b, &n) != nil {
-			return errInvalidDouble
-		}
-		f, err := n.Float64()
-		if err != nil {
-			return errInvalidDouble
-		}
-		*d = otlpDouble(f)
-	}
-	return nil
-}
-
-func (d otlpDouble) MarshalJSON() ([]byte, error) {
-	f := float64(d)
-	switch {
-	case math.IsNaN(f):
-		return []byte(`"NaN"`), nil
-	case math.IsInf(f, 1):
-		return []byte(`"Infinity"`), nil
-	case math.IsInf(f, -1):
-		return []byte(`"-Infinity"`), nil
-	}
-	return json.Marshal(f)
 }
 
 var errInvalidInteger = errors.New("otlp: invalid integer")
@@ -241,7 +197,7 @@ func decodeBase64(s string) ([]byte, error) {
 func convertValue(wire anyValue) (OTLPAnyValue, error) {
 	v := OTLPAnyValue{
 		String: wire.StringValue,
-		Double: (*float64)(wire.DoubleValue),
+		Double: wire.DoubleValue,
 		Bool:   wire.BoolValue,
 	}
 	var err error
@@ -290,7 +246,7 @@ func scalarString(v OTLPAnyValue) (string, bool) {
 	case v.Int != nil:
 		return strconv.FormatInt(*v.Int, 10), true
 	case v.Double != nil:
-		return strconv.FormatFloat(*v.Double, 'g', -1, 64), true
+		return strconv.FormatFloat(float64(*v.Double), 'g', -1, 64), true
 	case v.Bool != nil:
 		return strconv.FormatBool(*v.Bool), true
 	}
@@ -317,12 +273,11 @@ func setNonEmpty(dst map[string]string, key, value string) {
 	}
 }
 
-// resourceContext is decoded and encoded once and shared by all data points
-// of one resource.
+// resourceContext is decoded once and shared by all data points of one
+// resource.
 type resourceContext struct {
-	kvs     []OTLPKeyValue
-	attrs   map[string]string
-	encoded json.RawMessage
+	kvs   []OTLPKeyValue
+	attrs map[string]string
 }
 
 func newResourceContext(r resource) (resourceContext, error) {
@@ -332,8 +287,7 @@ func newResourceContext(r resource) (resourceContext, error) {
 	}
 	attrs := make(map[string]string, len(kvs))
 	mergeAttrs(attrs, kvs)
-	encoded, err := json.Marshal(jsonResource{Attributes: toJSONKVs(kvs)})
-	return resourceContext{kvs: kvs, attrs: attrs, encoded: encoded}, err
+	return resourceContext{kvs: kvs, attrs: attrs}, nil
 }
 
 // recordAttrs returns a new map in which the data point's attributes
@@ -397,7 +351,7 @@ func decodeLogs(body []byte) ([]store.NewTelemetryRecord, []OTLPLogRecord, error
 				setNonEmpty(attrs, "trace_id", lr.TraceID)
 				setNonEmpty(attrs, "span_id", lr.SpanID)
 
-				payload, err := json.Marshal(envelope{Resource: res.encoded, Scope: sl.Scope, LogRecord: toJSONLogRecord(lr)})
+				payload, err := json.Marshal(lr)
 				if err != nil {
 					return nil, nil, err
 				}
@@ -468,7 +422,7 @@ func decodeMetrics(body []byte) ([]store.NewTelemetryRecord, []OTLPMetricDataPoi
 							return nil, nil, err
 						}
 						if k.kind == OTLPMetricKindGauge || k.kind == OTLPMetricKindSum {
-							dp.AsDouble = (*float64)(wire.AsDouble)
+							dp.AsDouble = wire.AsDouble
 							if dp.AsInt, err = parseInt(wire.AsInt); err != nil {
 								return nil, nil, err
 							}
@@ -477,7 +431,7 @@ func decodeMetrics(body []byte) ([]store.NewTelemetryRecord, []OTLPMetricDataPoi
 						attrs := res.recordAttrs(dp.DataPointAttributes)
 						setTime(attrs, "time_unix_nano", dp.TimeUnixNano)
 
-						payload, err := json.Marshal(envelope{Resource: res.encoded, Scope: sm.Scope, Metric: toJSONMetric(dp)})
+						payload, err := json.Marshal(dp)
 						if err != nil {
 							return nil, nil, err
 						}
@@ -541,7 +495,7 @@ func decodeTraces(body []byte) ([]store.NewTelemetryRecord, []OTLPSpan, error) {
 				setNonEmpty(attrs, "trace_id", sp.TraceID)
 				setNonEmpty(attrs, "span_id", sp.SpanID)
 
-				payload, err := json.Marshal(envelope{Resource: res.encoded, Scope: ss.Scope, Span: toJSONSpan(sp)})
+				payload, err := json.Marshal(sp)
 				if err != nil {
 					return nil, nil, err
 				}
