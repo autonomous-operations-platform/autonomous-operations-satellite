@@ -40,8 +40,8 @@ type jsonKeyValue struct {
 }
 
 type jsonLogRecord struct {
-	TimeUnixNano         *uint64        `json:"timeUnixNano,omitempty,string"`
-	ObservedTimeUnixNano *uint64        `json:"observedTimeUnixNano,omitempty,string"`
+	TimeUnixNano         uint64         `json:"timeUnixNano,omitempty,string"`
+	ObservedTimeUnixNano uint64         `json:"observedTimeUnixNano,omitempty,string"`
 	SeverityNumber       int32          `json:"severityNumber,omitempty"`
 	SeverityText         string         `json:"severityText,omitempty"`
 	Body                 jsonAnyValue   `json:"body"`
@@ -70,7 +70,7 @@ type jsonMetricData struct {
 type jsonDataPoint struct {
 	Attributes        []jsonKeyValue `json:"attributes,omitempty"`
 	StartTimeUnixNano uint64         `json:"startTimeUnixNano,omitempty,string"`
-	TimeUnixNano      *uint64        `json:"timeUnixNano,omitempty,string"`
+	TimeUnixNano      uint64         `json:"timeUnixNano,omitempty,string"`
 	AsDouble          *otlpDouble    `json:"asDouble,omitempty"`
 	AsInt             *int64         `json:"asInt,omitempty,string"`
 }

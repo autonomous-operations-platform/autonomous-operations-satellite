@@ -24,8 +24,8 @@ type OTLPLogRecord struct {
 	ResourceAttributes   []OTLPKeyValue
 	ScopeName            string
 	ScopeVersion         string
-	TimeUnixNano         *uint64 // nil when absent
-	ObservedTimeUnixNano *uint64 // nil when absent
+	TimeUnixNano         uint64 // 0 when absent
+	ObservedTimeUnixNano uint64 // 0 when absent
 	SeverityNumber       int32
 	SeverityText         string
 	Body                 OTLPAnyValue
@@ -60,7 +60,7 @@ type OTLPMetricDataPoint struct {
 	MetricUnit          string
 	MetricKind          OTLPMetricKind
 	DataPointAttributes []OTLPKeyValue
-	TimeUnixNano        *uint64 // nil when absent
+	TimeUnixNano        uint64 // 0 when absent
 	StartTimeUnixNano   uint64
 	AsDouble            *float64 // gauge and sum only; may be NaN or ±Inf
 	AsInt               *int64   // gauge and sum only

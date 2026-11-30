@@ -305,9 +305,9 @@ func mergeAttrs(dst map[string]string, kvs []OTLPKeyValue) {
 	}
 }
 
-func setTime(dst map[string]string, key string, t *uint64) {
-	if t != nil {
-		dst[key] = strconv.FormatUint(*t, 10)
+func setTime(dst map[string]string, key string, t uint64) {
+	if t != 0 {
+		dst[key] = strconv.FormatUint(t, 10)
 	}
 }
 
@@ -381,10 +381,10 @@ func decodeLogs(body []byte) ([]store.NewTelemetryRecord, []OTLPLogRecord, error
 					TraceID:            wire.TraceID,
 					SpanID:             wire.SpanID,
 				}
-				if lr.TimeUnixNano, err = parseTime(wire.TimeUnixNano); err != nil {
+				if lr.TimeUnixNano, err = parseTimeOrZero(wire.TimeUnixNano); err != nil {
 					return nil, nil, err
 				}
-				if lr.ObservedTimeUnixNano, err = parseTime(wire.ObservedTimeUnixNano); err != nil {
+				if lr.ObservedTimeUnixNano, err = parseTimeOrZero(wire.ObservedTimeUnixNano); err != nil {
 					return nil, nil, err
 				}
 				if lr.Body, err = convertValue(wire.Body); err != nil {
@@ -464,7 +464,7 @@ func decodeMetrics(body []byte) ([]store.NewTelemetryRecord, []OTLPMetricDataPoi
 						if dp.DataPointAttributes, err = convertKVs(wire.Attributes); err != nil {
 							return nil, nil, err
 						}
-						if dp.TimeUnixNano, err = parseTime(wire.TimeUnixNano); err != nil {
+						if dp.TimeUnixNano, err = parseTimeOrZero(wire.TimeUnixNano); err != nil {
 							return nil, nil, err
 						}
 						if dp.StartTimeUnixNano, err = parseTimeOrZero(wire.StartTimeUnixNano); err != nil {

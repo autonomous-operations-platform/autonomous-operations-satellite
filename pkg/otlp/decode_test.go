@@ -85,7 +85,7 @@ func TestDecode_Timestamps(t *testing.T) {
 	}{
 		{"absent", ``, ""},
 		{"null", `null`, ""},
-		{"quoted zero", `"0"`, "0"},
+		{"quoted zero", `"0"`, ""}, // 0 is unset, so it is not extracted
 		{"number", `1790755918425000000`, "1790755918425000000"},
 		{"max", `"18446744073709551615"`, "18446744073709551615"},
 		{"exponent", `"1e3"`, "1000"},
@@ -100,13 +100,13 @@ func TestDecode_Timestamps(t *testing.T) {
 			r, lr := decodeOneLog(t, logsWith(rec))
 			got, ok := r.Attributes["time_unix_nano"]
 			if tt.want == "" {
-				if ok || lr.TimeUnixNano != nil {
-					t.Errorf("want absent, got attribute %q and typed %v", got, lr.TimeUnixNano)
+				if ok || lr.TimeUnixNano != 0 {
+					t.Errorf("want absent, got attribute %q and typed %d", got, lr.TimeUnixNano)
 				}
 				return
 			}
-			if got != tt.want || lr.TimeUnixNano == nil {
-				t.Errorf("time_unix_nano = %q (typed %v), want %q", got, lr.TimeUnixNano, tt.want)
+			if got != tt.want || lr.TimeUnixNano == 0 {
+				t.Errorf("time_unix_nano = %q (typed %d), want %q", got, lr.TimeUnixNano, tt.want)
 			}
 		})
 	}
@@ -293,8 +293,8 @@ func TestDecodeLogs_Fixture(t *testing.T) {
 	if got := records[2].Attributes["service.name"]; got != "mock-service" {
 		t.Errorf("resource attribute on third record = %q, want mock-service", got)
 	}
-	if got := records[3].Attributes["time_unix_nano"]; got != "0" {
-		t.Errorf("explicit zero timeUnixNano = %q, want 0", got)
+	if _, ok := records[3].Attributes["time_unix_nano"]; ok {
+		t.Error("explicit zero timeUnixNano is unset and must not produce time_unix_nano")
 	}
 }
 
@@ -418,8 +418,11 @@ func TestDecodeMetrics_OneRecordPerDataPoint(t *testing.T) {
 	if got := records[0].Attributes; got["cpu.state"] != "user" || got["service.name"] != "svc" || got["time_unix_nano"] != "10" {
 		t.Errorf("records[0] attributes = %v", got)
 	}
-	if got := records[1].Attributes; got["cpu.state"] != "idle" || got["time_unix_nano"] != "0" {
+	if got := records[1].Attributes; got["cpu.state"] != "idle" {
 		t.Errorf("records[1] attributes = %v", got)
+	}
+	if _, ok := records[1].Attributes["time_unix_nano"]; ok {
+		t.Error("explicit zero timeUnixNano is unset and must not produce time_unix_nano")
 	}
 	if _, ok := records[2].Attributes["time_unix_nano"]; ok {
 		t.Error("absent timeUnixNano must not produce time_unix_nano")

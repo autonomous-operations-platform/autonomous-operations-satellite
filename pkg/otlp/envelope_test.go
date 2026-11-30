@@ -59,7 +59,7 @@ func TestEnvelope_Logs(t *testing.T) {
 ]}]}]}`)
 	assertPayloads(t, got,
 		`{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"svc"}}]},"scope":{"name":"s","version":"1"},`+
-			`"logRecord":{"timeUnixNano":"1790755918425000000","observedTimeUnixNano":"0","severityNumber":9,"severityText":"INFO",`+
+			`"logRecord":{"timeUnixNano":"1790755918425000000","severityNumber":9,"severityText":"INFO",`+
 			`"body":{"intValue":"42"},"attributes":[{"key":"n","value":{"intValue":"200"}},{"key":"d","value":{"doubleValue":"NaN"}},`+
 			`{"key":"b","value":{"bytesValue":"aGk="}},{"key":"l","value":{"kvlistValue":{"values":[]}}},`+
 			`{"key":"a","value":{"arrayValue":{"values":[{"boolValue":false}]}}}],`+
