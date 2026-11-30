@@ -31,12 +31,12 @@ let
   }.${stdenv.hostPlatform.system}
     or (throw "satellite-package: unsupported system ${stdenv.hostPlatform.system}");
 
-  componentRef = ctfVerified.componentRef;   # the signed component:version
-  resourceName = "hello-world-satellite";    # OCM resource = component leaf name
+  componentRef = ctfVerified.componentRef;
+  resourceName = ctfVerified.satelliteExecutableName;
 in
 pkgs.stdenvNoCC.mkDerivation {
-  pname = "hello-world-satellite";
-  version = "0.0.1";
+  pname = ctfVerified.satelliteExecutableName;
+  version = ctfVerified.version;
 
   dontUnpack = true;
 

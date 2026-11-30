@@ -96,6 +96,10 @@ way, so provenance holds regardless of where the bytes come from.
 > — which copies the whole directory, ignored files included. The `.mise.toml` tasks do
 > this for you. Once the `fetchurl` toggle is flipped, `vendor/` goes away entirely.
 
+## Shipping updates
+To ship updates or change input files during local development, please modify variables inside the `let` part
+inside `nix/satellite-ctf.nix`.
+
 ## Supply-chain guarantees
 
 | Gate | Mechanism | Fails build when |

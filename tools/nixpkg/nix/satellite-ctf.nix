@@ -22,40 +22,29 @@
 let
   inherit (pkgs) lib;
 
-  # ── (a) SOURCE TOGGLE ─────────────────────────────────────────────────────
-  #
-  # The committed `.sha256sum` is the single source of truth for the blob hash.
-  # It is wired in as a Nix input (see `sha256sumFile` below), so updating the file
-  # automatically invalidates the derivation. When flipping to `fetchurl`, convert the
-  # hex hash in that file to SRI format for the `hash` attribute.
-
-  # Vendored (works offline today, before the GitHub repo exists):
-  ctfTgz = ../vendor/hello-world-satellite-0.0.1.ctf.tgz;
-
-  # Later — flip to GitHub publish (same sha256, nothing else changes):
-  # ctfTgz = pkgs.fetchurl {
-  #   url  = "https://github.com/<org>/<repo>/releases/download/v0.0.1/hello-world-satellite-0.0.1.ctf.tgz";
-  #   hash = "sha256-<SRI of the vendored tgz>";
-  # };
-
   # The RSA public key used to verify the RSASSA-PSS signature. Copy of
   # aos-host-package/.ocm/satellite.pub.pem (the private key is build-time only and
   # correctly absent). Identity must match .ocm/config: RSA/v1alpha1, RSASSA-PSS.
   pubKey = ../vendor/satellite.pub.pem;
 
   # The signed component version inside the CTF, and the signature name from .ocm/config.
-  componentRef = "github.tools.sap/autonomous-operations/aos-demo/satellites/hello-world-satellite:0.0.1";
+  componentRef = "github.tools.sap/autonomous-operations/aos-demo/satellites/hello-world-satellite:0.0.3";
   signatureName = "satellite-sig";
-
-  # sha256sum(1) file for the CTF tarball. Declared as a Nix path input so that
-  # changing it invalidates the derivation. The hash is read in buildPhase (GATE 1).
-  sha256sumFile = ../vendor/hello-world-satellite-0.0.1.ctf.tgz.sha256sum;
+  ctfTgz = ../vendor/hello-world-satellite-0.0.3.ctf.tgz;
+  sha256sumFile = ../vendor/hello-world-satellite-0.0.3.ctf.tgz.sha256sum;
+  satelliteExecutableName = "hello-world-satellite";
+  version = "0.0.3";
+  # Later — flip to GitHub publish (same sha256, nothing else changes):
+  # ctfTgz = pkgs.fetchurl {
+  #   url  = "https://github.com/<org>/<repo>/releases/download/v0.0.1/hello-world-satellite-0.0.1.ctf.tgz";
+  #   hash = "sha256-<SRI of the vendored tgz>";
+  # };
 
 in
 # ── (b) VERIFIED-UNPACK DERIVATION ──────────────────────────────────────────
 pkgs.stdenvNoCC.mkDerivation {
-  pname = "satellite-ctf-verified";
-  version = "0.0.1";
+  pname = "${satelliteExecutableName}-ctf-verified";
+  inherit version;
 
   # `src` is the raw signed bytes (vendored or fetched). Content-addressed input.
   src = ctfTgz;
@@ -129,7 +118,7 @@ EOF
 
   # Record provenance for downstream derivations and humans.
   passthru = {
-    inherit componentRef signatureName;
+    inherit componentRef signatureName satelliteExecutableName version;
   };
 
   meta = with lib; {
