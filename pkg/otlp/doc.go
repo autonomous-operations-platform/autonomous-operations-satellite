@@ -21,10 +21,7 @@
 //
 // The payload is the JSON encoding of the record's OTLPLogRecord,
 // OTLPMetricDataPoint, or OTLPSpan, so an observer can json.Unmarshal it
-// into that type. It drops what those types do not model: span events and
-// links, aggregationTemporality, exemplars, flags, dropped counts,
-// traceState, histogram and summary values, scope attributes, schemaUrl,
-// and eventName.
+// into that type.
 //
 // Values follow OTLP/JSON, the protobuf JSON mapping with integer enums.
 // Any other value, such as a fractional integer or an enum name, rejects the
