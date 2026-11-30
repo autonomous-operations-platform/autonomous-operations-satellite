@@ -2,6 +2,7 @@ package otlp
 
 import (
 	"compress/gzip"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,16 +16,10 @@ import (
 	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/framework/store"
 )
 
-// NewHandler serves one endpoint on a server the caller runs. It ignores ep.Addr.
-func NewHandler(ep Endpoint, st store.CollectorStore, logger *slog.Logger) (http.Handler, error) {
+// newHandler serves one endpoint without a listener or validation, for tests.
+func newHandler(ep Endpoint, st store.CollectorStore, logger *slog.Logger) http.Handler {
 	cfg := Config{Logger: logger, Store: st, Endpoints: []Endpoint{ep}}.withDefaults()
-	if cfg.Store == nil {
-		return nil, fmt.Errorf("%w: Store is required", ErrInvalidConfig)
-	}
-	if err := cfg.Endpoints[0].validateWithoutAddr(); err != nil {
-		return nil, err
-	}
-	return newMux(routes(cfg.Endpoints[0], cfg.Store, cfg.Logger)), nil
+	return newMux(routes(cfg.Endpoints[0], cfg.Store, cfg.Logger))
 }
 
 // routes registers each signal path twice. The method-less pattern catches
@@ -32,11 +27,21 @@ func NewHandler(ep Endpoint, st store.CollectorStore, logger *slog.Logger) (http
 func routes(ep Endpoint, st store.CollectorStore, logger *slog.Logger) map[string]http.Handler {
 	r := make(map[string]http.Handler, 2*len(ep.Signals))
 	for _, sig := range ep.Signals {
+		var p pipeline
+		switch sig {
+		case store.SignalLogs:
+			p = newPipeline(decodeLogs, ep.LogsProcessor)
+		case store.SignalMetrics:
+			p = newPipeline(decodeMetrics, ep.MetricsProcessor)
+		default: // store.SignalTraces; config validation rejects other signals.
+			p = newPipeline(decodeTraces, ep.TracesProcessor)
+		}
 		r["POST "+ep.signalPath(sig)] = &ingestHandler{
-			ep:     ep,
-			signal: sig,
-			store:  st,
-			logger: logger.With("endpoint", ep.Name, "signal", sig),
+			ep:       ep,
+			signal:   sig,
+			pipeline: p,
+			store:    st,
+			logger:   logger.With("endpoint", ep.Name, "signal", sig),
 		}
 		r[ep.signalPath(sig)] = http.HandlerFunc(methodNotAllowed)
 	}
@@ -72,11 +77,32 @@ func writeStatus(w http.ResponseWriter, status int, msg string) {
 	}{msg})
 }
 
+// errDecode separates body errors (400) from processor errors (500).
+var errDecode = errors.New("otlp: invalid body")
+
+// pipeline decodes a body and runs the signal's processor.
+type pipeline func(ctx context.Context, req Request, body []byte) ([]store.NewTelemetryRecord, error)
+
+// newPipeline erases T, so the handler has one call path for all signals.
+func newPipeline[T any](decode func([]byte) ([]store.NewTelemetryRecord, []T, error), proc Processor[T]) pipeline {
+	return func(ctx context.Context, req Request, body []byte) ([]store.NewTelemetryRecord, error) {
+		records, typed, err := decode(body)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w", errDecode, err)
+		}
+		if proc == nil {
+			return records, nil
+		}
+		return proc(ctx, req, records, typed)
+	}
+}
+
 type ingestHandler struct {
-	ep     Endpoint
-	signal store.Signal
-	store  store.CollectorStore
-	logger *slog.Logger
+	ep       Endpoint
+	signal   store.Signal
+	pipeline pipeline
+	store    store.CollectorStore
+	logger   *slog.Logger
 }
 
 // httpError is a client-visible failure. msg is fixed text that never
@@ -100,32 +126,30 @@ func (h *ingestHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reject(herr)
 		return
 	}
-	records, err := decode(h.signal, body)
-	if err != nil {
+	u := *r.URL
+	req := Request{
+		Endpoint:   h.ep.Name,
+		Signal:     h.signal,
+		URL:        &u,
+		Header:     r.Header.Clone(),
+		RemoteAddr: r.RemoteAddr,
+		Host:       r.Host,
+		ReceivedAt: received,
+	}
+	records, err := h.pipeline(ctx, req, body)
+	if errors.Is(err, errDecode) {
 		reject(&httpError{http.StatusBadRequest, "invalid OTLP JSON body"})
 		return
 	}
-
-	if h.ep.Processor != nil {
-		u := *r.URL
-		req := Request{
-			Endpoint:   h.ep.Name,
-			Signal:     h.signal,
-			URL:        &u,
-			Header:     r.Header.Clone(),
-			RemoteAddr: r.RemoteAddr,
-			Host:       r.Host,
-			ReceivedAt: received,
-		}
-		if records, err = h.ep.Processor(ctx, req, records); err != nil {
-			h.logger.ErrorContext(ctx, "otlp: processor failed", "err", err)
-			writeStatus(w, http.StatusInternalServerError, "processing failed")
-			return
-		}
+	if err != nil {
+		h.logger.ErrorContext(ctx, "otlp: processor failed", "err", err)
+		writeStatus(w, http.StatusInternalServerError, "processing failed")
+		return
 	}
 
 	if len(records) > 0 {
 		for i := range records {
+			records[i].Signal = h.signal
 			if records[i].Attributes == nil {
 				records[i].Attributes = map[string]string{}
 			}

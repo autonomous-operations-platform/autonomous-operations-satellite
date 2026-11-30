@@ -26,7 +26,7 @@ const (
 	DefaultIdleTimeout       = 120 * time.Second
 )
 
-// ErrInvalidConfig is wrapped by every configuration error from Start and NewHandler.
+// ErrInvalidConfig is wrapped by every configuration error from Start.
 var ErrInvalidConfig = errors.New("otlp: invalid config")
 
 // Config configures one Start call. Zero or negative durations use the defaults.
@@ -45,13 +45,16 @@ type Config struct {
 
 // Endpoint is one OTLP/HTTP ingestion endpoint. It serves
 // POST <BasePath>/<signal> for each signal in Signals.
+// Processors are optional, but each MUST match a signal in Signals.
 type Endpoint struct {
-	Name         string
-	Addr         string // required by Start, ignored by NewHandler
-	BasePath     string
-	Signals      []store.Signal
-	Processor    Processor
-	MaxBodyBytes int64
+	Name             string
+	Addr             string // required
+	BasePath         string
+	Signals          []store.Signal
+	LogsProcessor    LogsProcessor
+	MetricsProcessor MetricsProcessor
+	TracesProcessor  TracesProcessor
+	MaxBodyBytes     int64
 }
 
 // Request is the request metadata passed to a Processor. It is a copy, so a
@@ -66,10 +69,21 @@ type Request struct {
 	ReceivedAt time.Time
 }
 
-// Processor runs once per accepted request, after decoding and before the
-// store write. It returns the records to store, which may be changed, fewer,
-// or empty. An error aborts the request with status 500 and stores nothing.
-type Processor func(ctx context.Context, req Request, records []store.NewTelemetryRecord) ([]store.NewTelemetryRecord, error)
+// Processor runs once per request, between decoding and the store write.
+// typed[i] is the data point behind records[i]; typed is read-only.
+//
+// The returned records are stored, with the endpoint's signal and nil
+// attribute maps made empty. An error stores nothing and answers 500.
+// Records carry no metric name, span name, or severity: a processor MUST
+// add the ones observers filter on.
+type Processor[T any] func(ctx context.Context, req Request, records []store.NewTelemetryRecord, typed []T) ([]store.NewTelemetryRecord, error)
+
+// Processors for each signal.
+type (
+	LogsProcessor    = Processor[OTLPLogRecord]
+	MetricsProcessor = Processor[OTLPMetricDataPoint]
+	TracesProcessor  = Processor[OTLPSpan]
+)
 
 func (c Config) withDefaults() Config {
 	setDefault := func(field *time.Duration, defaultValue time.Duration) {
@@ -137,21 +151,13 @@ func (c Config) validate() error {
 	return nil
 }
 
-// validate checks one endpoint for Start, including Addr.
+// validate checks one endpoint.
 func (e Endpoint) validate() error {
-	if err := e.validateWithoutAddr(); err != nil {
-		return err
+	if e.Name == "" {
+		return fmt.Errorf("%w: endpoint Name is required", ErrInvalidConfig)
 	}
 	if e.Addr == "" {
 		return fmt.Errorf("%w: endpoint %q: Addr is required", ErrInvalidConfig, e.Name)
-	}
-	return nil
-}
-
-// validateWithoutAddr skips Addr, which NewHandler does not need.
-func (e Endpoint) validateWithoutAddr() error {
-	if e.Name == "" {
-		return fmt.Errorf("%w: endpoint Name is required", ErrInvalidConfig)
 	}
 	bp := e.BasePath
 	if !strings.HasPrefix(bp, "/") || strings.HasSuffix(bp, "/") ||
@@ -174,6 +180,19 @@ func (e Endpoint) validateWithoutAddr() error {
 			return fmt.Errorf("%w: endpoint %q: duplicate signal %q", ErrInvalidConfig, e.Name, sig)
 		}
 		seen[sig] = true
+	}
+	for _, p := range []struct {
+		sig store.Signal
+		set bool
+	}{
+		{store.SignalLogs, e.LogsProcessor != nil},
+		{store.SignalMetrics, e.MetricsProcessor != nil},
+		{store.SignalTraces, e.TracesProcessor != nil},
+	} {
+		if p.set && !seen[p.sig] {
+			return fmt.Errorf("%w: endpoint %q: %s processor set, but the endpoint does not serve %s",
+				ErrInvalidConfig, e.Name, p.sig, p.sig)
+		}
 	}
 	if e.MaxBodyBytes < 0 {
 		return fmt.Errorf("%w: endpoint %q: MaxBodyBytes must not be negative", ErrInvalidConfig, e.Name)
