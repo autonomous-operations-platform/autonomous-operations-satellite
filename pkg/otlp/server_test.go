@@ -118,9 +118,9 @@ func TestStart_CleanShutdown(t *testing.T) {
 }
 
 // blockingProcessor signals entered and blocks until release is closed.
-func blockingProcessor(entered chan<- struct{}, release <-chan struct{}) otlp.Processor {
+func blockingProcessor(entered chan<- struct{}, release <-chan struct{}) otlp.LogsProcessor {
 	var once sync.Once
-	return func(_ context.Context, _ otlp.Request, r []store.NewTelemetryRecord) ([]store.NewTelemetryRecord, error) {
+	return func(_ context.Context, _ otlp.Request, r []store.NewTelemetryRecord, _ []otlp.OTLPLogRecord) ([]store.NewTelemetryRecord, error) {
 		once.Do(func() { close(entered) })
 		<-release
 		return r, nil
@@ -132,7 +132,7 @@ func TestStart_InFlightRequestDrains(t *testing.T) {
 	st := &fakeStore{}
 	ctx, cancel := context.WithCancel(t.Context())
 	srv, err := otlp.Start(ctx, otlp.Config{Store: st, Endpoints: []otlp.Endpoint{
-		{Name: "a", Addr: "127.0.0.1:0", Signals: logsSignals(), Processor: blockingProcessor(entered, release)},
+		{Name: "a", Addr: "127.0.0.1:0", Signals: logsSignals(), LogsProcessor: blockingProcessor(entered, release)},
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -166,7 +166,7 @@ func TestStart_ShutdownTimeout(t *testing.T) {
 		Store:           &fakeStore{},
 		ShutdownTimeout: 50 * time.Millisecond,
 		Endpoints: []otlp.Endpoint{
-			{Name: "a", Addr: "127.0.0.1:0", Signals: logsSignals(), Processor: blockingProcessor(entered, release)},
+			{Name: "a", Addr: "127.0.0.1:0", Signals: logsSignals(), LogsProcessor: blockingProcessor(entered, release)},
 		},
 	})
 	if err != nil {
@@ -187,17 +187,24 @@ func TestStart_ShutdownTimeout(t *testing.T) {
 func TestStart_TwoEndpointsTwoPorts(t *testing.T) {
 	var mu sync.Mutex
 	seen := map[string]string{} // endpoint name -> host the request arrived on
-	proc := func(_ context.Context, req otlp.Request, r []store.NewTelemetryRecord) ([]store.NewTelemetryRecord, error) {
+	record := func(req otlp.Request) {
 		mu.Lock()
 		seen[req.Endpoint] = req.Host
 		mu.Unlock()
+	}
+	logsProc := func(_ context.Context, req otlp.Request, r []store.NewTelemetryRecord, _ []otlp.OTLPLogRecord) ([]store.NewTelemetryRecord, error) {
+		record(req)
+		return r, nil
+	}
+	metricsProc := func(_ context.Context, req otlp.Request, r []store.NewTelemetryRecord, _ []otlp.OTLPMetricDataPoint) ([]store.NewTelemetryRecord, error) {
+		record(req)
 		return r, nil
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	srv, err := otlp.Start(ctx, otlp.Config{Store: &fakeStore{}, Endpoints: []otlp.Endpoint{
-		{Name: "a", Addr: freeAddr(t), Signals: logsSignals(), Processor: proc},
-		{Name: "b", Addr: freeAddr(t), Signals: []store.Signal{store.SignalMetrics}, Processor: proc},
+		{Name: "a", Addr: freeAddr(t), Signals: logsSignals(), LogsProcessor: logsProc},
+		{Name: "b", Addr: freeAddr(t), Signals: []store.Signal{store.SignalMetrics}, MetricsProcessor: metricsProc},
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -227,7 +234,7 @@ func TestStart_TwoEndpointsTwoPorts(t *testing.T) {
 func TestStart_TwoEndpointsOnePort(t *testing.T) {
 	var mu sync.Mutex
 	var names []string
-	proc := func(_ context.Context, req otlp.Request, r []store.NewTelemetryRecord) ([]store.NewTelemetryRecord, error) {
+	proc := func(_ context.Context, req otlp.Request, r []store.NewTelemetryRecord, _ []otlp.OTLPLogRecord) ([]store.NewTelemetryRecord, error) {
 		mu.Lock()
 		names = append(names, req.Endpoint)
 		mu.Unlock()
@@ -237,8 +244,8 @@ func TestStart_TwoEndpointsOnePort(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	srv, err := otlp.Start(ctx, otlp.Config{Store: &fakeStore{}, Endpoints: []otlp.Endpoint{
-		{Name: "a", Addr: addr, BasePath: "/a", Signals: logsSignals(), Processor: proc},
-		{Name: "b", Addr: addr, BasePath: "/b", Signals: logsSignals(), Processor: proc},
+		{Name: "a", Addr: addr, BasePath: "/a", Signals: logsSignals(), LogsProcessor: proc},
+		{Name: "b", Addr: addr, BasePath: "/b", Signals: logsSignals(), LogsProcessor: proc},
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -283,10 +290,10 @@ func TestStart_ReadHeaderTimeout(t *testing.T) {
 }
 
 // startLogs starts one logs endpoint named name under basePath on addr.
-func startLogs(ctx context.Context, t *testing.T, addr, name, basePath string, proc otlp.Processor) *otlp.Server {
+func startLogs(ctx context.Context, t *testing.T, addr, name, basePath string, proc otlp.LogsProcessor) *otlp.Server {
 	t.Helper()
 	srv, err := otlp.Start(ctx, otlp.Config{Store: &fakeStore{}, Endpoints: []otlp.Endpoint{
-		{Name: name, Addr: addr, BasePath: basePath, Signals: logsSignals(), Processor: proc},
+		{Name: name, Addr: addr, BasePath: basePath, Signals: logsSignals(), LogsProcessor: proc},
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -406,7 +413,7 @@ func TestStart_SharedAddrDrainTimeoutCancelsRequests(t *testing.T) {
 	addr := freeAddr(t)
 	entered := make(chan struct{})
 	requestErr := make(chan error, 1)
-	proc := func(ctx context.Context, _ otlp.Request, r []store.NewTelemetryRecord) ([]store.NewTelemetryRecord, error) {
+	proc := func(ctx context.Context, _ otlp.Request, r []store.NewTelemetryRecord, _ []otlp.OTLPLogRecord) ([]store.NewTelemetryRecord, error) {
 		close(entered)
 		select {
 		case <-ctx.Done():
@@ -418,7 +425,7 @@ func TestStart_SharedAddrDrainTimeoutCancelsRequests(t *testing.T) {
 	}
 	ctxA, cancelA := context.WithCancel(t.Context())
 	a, err := otlp.Start(ctxA, otlp.Config{Store: &fakeStore{}, ShutdownTimeout: 50 * time.Millisecond, Endpoints: []otlp.Endpoint{
-		{Name: "a", Addr: addr, BasePath: "/a", Signals: logsSignals(), Processor: proc},
+		{Name: "a", Addr: addr, BasePath: "/a", Signals: logsSignals(), LogsProcessor: proc},
 	}})
 	if err != nil {
 		t.Fatal(err)

@@ -15,6 +15,10 @@
             {
               "timeUnixNano": "1790755918424000000",
               "observedTimeUnixNano": "1790755918424575488",
+              "severityNumber": 9,
+              "severityText": "INFO",
+              "traceId": "5b8efff798038103d269b633813fc60c",
+              "spanId": "eee19b7ec3c1b174",
               "body": {"stringValue": "{\"message\": \"<134>2026-06-30T18:54:16Z mock-host-01.example.com mock-proc[1]: msg=\\\"mock event\\\"\", \"fqdn\": \"mock-host-01.example.com\", \"severity_code\": 6, \"sampled\": true, \"meta\": {\"nested\": \"skip\"}, \"source\": \"from-body\"}"},
               "attributes": [
                 {"key": "source", "value": {"stringValue": "from-record"}},
@@ -30,6 +34,10 @@
             },
             {
               "body": {"stringValue": "plain text line"}
+            },
+            {
+              "timeUnixNano": "0",
+              "body": {"stringValue": "epoch"}
             }
           ]
         }

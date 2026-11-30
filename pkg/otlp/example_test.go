@@ -24,10 +24,20 @@ func (c *exampleCollector) Setup(ctx context.Context, logger *slog.Logger, s sto
 		Endpoints: []otlp.Endpoint{{
 			Name:    "device",
 			Addr:    c.addr,
-			Signals: []store.Signal{store.SignalLogs},
-			Processor: func(_ context.Context, _ otlp.Request, records []store.NewTelemetryRecord) ([]store.NewTelemetryRecord, error) {
+			Signals: []store.Signal{store.SignalLogs, store.SignalMetrics},
+			// records[i] and typed[i] describe the same log record.
+			LogsProcessor: func(_ context.Context, _ otlp.Request, records []store.NewTelemetryRecord, typed []otlp.OTLPLogRecord) ([]store.NewTelemetryRecord, error) {
 				for i := range records {
 					records[i].Attributes["source"] = "device"
+					records[i].Attributes["severity"] = typed[i].SeverityText
+				}
+				return records, nil
+			},
+			// Records carry no metric name. Add it, so an attribute filter
+			// such as cpu.state=user matches only this metric.
+			MetricsProcessor: func(_ context.Context, _ otlp.Request, records []store.NewTelemetryRecord, typed []otlp.OTLPMetricDataPoint) ([]store.NewTelemetryRecord, error) {
+				for i := range records {
+					records[i].Attributes["metric.name"] = typed[i].MetricName
 				}
 				return records, nil
 			},
@@ -47,22 +57,36 @@ func Example() {
 		return
 	}
 
-	url := "http://" + c.srv.Addr("device").String() + "/v1/logs"
-	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, url, strings.NewReader(validLogs))
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		fmt.Println("post:", err)
-		return
+	base := "http://" + c.srv.Addr("device").String() + "/v1/"
+	for _, p := range []struct{ signal, body string }{
+		{"logs", `{"resourceLogs":[{"scopeLogs":[{"logRecords":[{"severityText":"WARN","body":{"stringValue":"disk low"}}]}]}]}`},
+		{"metrics", `{"resourceMetrics":[{"scopeMetrics":[{"metrics":[{"name":"system.cpu.time","sum":{"isMonotonic":true,"dataPoints":[
+			{"attributes":[{"key":"cpu.state","value":{"stringValue":"user"}}],"asDouble":12.5},
+			{"attributes":[{"key":"cpu.state","value":{"stringValue":"idle"}}],"asDouble":80}]}}]}]}]}`},
+	} {
+		req, _ := http.NewRequestWithContext(ctx, http.MethodPost, base+p.signal, strings.NewReader(p.body))
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			fmt.Println("post:", err)
+			return
+		}
+		_ = resp.Body.Close()
+		fmt.Println(p.signal, resp.StatusCode)
 	}
-	_ = resp.Body.Close()
 
 	_, records := st.snapshot()
-	fmt.Println(resp.StatusCode, len(records), records[0].Attributes["source"])
+	for _, r := range records {
+		fmt.Println(r.Signal, r.Attributes)
+	}
 
 	cancel()
 	fmt.Println("wait:", c.srv.Wait())
 	// Output:
-	// 200 1 device
+	// logs 200
+	// metrics 200
+	// logs map[severity:WARN source:device]
+	// metrics map[cpu.state:user metric.name:system.cpu.time]
+	// metrics map[cpu.state:idle metric.name:system.cpu.time]
 	// wait: <nil>
 }
