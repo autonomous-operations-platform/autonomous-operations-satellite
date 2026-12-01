@@ -200,12 +200,11 @@ func TestQueryByTime_attributeFilter(t *testing.T) {
 	}
 }
 
-func TestQueryByTime_bySourceTime_filtersAndOrdersBySourceTimeColumn(t *testing.T) {
+func TestQueryByTime_defaultFiltersBySourceTime(t *testing.T) {
 	s := newRowStore(t, nil)
 	_, err := s.QueryTelemetryByTime(context.Background(), store.TelemetryTimeRangeQuery{
-		Start:     time.Now().Add(-time.Hour),
-		End:       time.Now().Add(time.Hour),
-		TimeField: store.BySourceTime,
+		Start: time.Now().Add(-time.Hour),
+		End:   time.Now().Add(time.Hour),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -226,7 +225,7 @@ func TestQueryByTime_bySourceTime_filtersAndOrdersBySourceTimeColumn(t *testing.
 	}
 }
 
-func TestQueryByTime_defaultFiltersByReceivedAt(t *testing.T) {
+func TestQueryByTime_optionallayFiltersByReceivedAt(t *testing.T) {
 	s := newRowStore(t, nil)
 	_, err := s.QueryTelemetryByTime(context.Background(), store.TelemetryTimeRangeQuery{
 		Start:     time.Now().Add(-time.Hour),
