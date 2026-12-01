@@ -422,8 +422,9 @@ func TestQueryTelemetryByTime_TimeRange(t *testing.T) {
 
 	// Wide window — must include the record.
 	res, err := s.QueryTelemetryByTime(ctx, store.TelemetryTimeRangeQuery{
-		Start: time.Now().UTC().Add(-time.Minute),
-		End:   time.Now().UTC().Add(time.Minute),
+		Start:     time.Now().UTC().Add(-time.Minute),
+		End:       time.Now().UTC().Add(time.Minute),
+		TimeField: store.ByReceivedAt,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -442,7 +443,8 @@ func TestQueryTelemetryByTime_TimeRange(t *testing.T) {
 
 	// Past End — no records.
 	res, _ = s.QueryTelemetryByTime(ctx, store.TelemetryTimeRangeQuery{
-		End: time.Now().UTC().Add(-time.Hour),
+		End:       time.Now().UTC().Add(-time.Hour),
+		TimeField: store.ByReceivedAt,
 	})
 	if len(res.Records) != 0 {
 		t.Errorf("past End: want 0 records, got %d", len(res.Records))
@@ -463,6 +465,7 @@ func TestQueryTelemetryByTime_AttributeFilter(t *testing.T) {
 	res, err := s.QueryTelemetryByTime(ctx, store.TelemetryTimeRangeQuery{
 		Start:      time.Now().UTC().Add(-time.Minute),
 		Attributes: map[string]string{"host": "node-1"},
+		TimeField:  store.ByReceivedAt,
 	})
 	if err != nil {
 		t.Fatal(err)

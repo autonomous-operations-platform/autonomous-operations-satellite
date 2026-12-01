@@ -229,7 +229,8 @@ func TestQueryByTime_bySourceTime_filtersAndOrdersBySourceTimeColumn(t *testing.
 func TestQueryByTime_defaultFiltersByReceivedAt(t *testing.T) {
 	s := newRowStore(t, nil)
 	_, err := s.QueryTelemetryByTime(context.Background(), store.TelemetryTimeRangeQuery{
-		Start: time.Now().Add(-time.Hour),
+		Start:     time.Now().Add(-time.Hour),
+		TimeField: store.ByReceivedAt,
 	})
 	if err != nil {
 		t.Fatal(err)
