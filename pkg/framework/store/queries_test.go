@@ -51,13 +51,13 @@ func TestTelemetryTimeRangeQuery_Validate(t *testing.T) {
 			wantErr: true,
 		},
 		{
-			name:    "default TimeField (ByReceivedAt)",
+			name:    "ByReceivedAt",
 			query:   store.TelemetryTimeRangeQuery{Start: now, TimeField: store.ByReceivedAt},
 			wantErr: false,
 		},
 		{
-			name:    "BySourceTime",
-			query:   store.TelemetryTimeRangeQuery{Start: now, TimeField: store.BySourceTime},
+			name:    "default TimeField (BySourceTime)",
+			query:   store.TelemetryTimeRangeQuery{Start: now},
 			wantErr: false,
 		},
 		{
