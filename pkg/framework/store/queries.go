@@ -11,10 +11,10 @@ import (
 type TelemetryTimeField string
 
 const (
-	// ByReceivedAt filters by when the framework ingested the record. Default.
-	ByReceivedAt TelemetryTimeField = ""
+	// ByReceivedAt filters by when the framework ingested the record.
+	ByReceivedAt TelemetryTimeField = "received_at"
 	// BySourceTime filters by when the source observed the event.
-	BySourceTime TelemetryTimeField = "source_time"
+	BySourceTime TelemetryTimeField = ""
 )
 
 type TelemetryTimeRangeQuery struct {
