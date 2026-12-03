@@ -145,8 +145,8 @@ tools/
 └── nixpkg/
     └── vendor/
         ├── satellite.pub.pem
-        ├── hello-world-satellite-0.0.1.ctf.tgz
-        └── hello-world-satellite-0.0.1.ctf.tgz.sha256sum
+        ├── satellite-0.0.1.ctf.tgz
+        └── satellite-0.0.1.ctf.tgz.sha256sum
 ```
 
 This flake lives on your host, so copy it into the container first. Run the `docker cp`
@@ -178,8 +178,8 @@ binary. The result is a static Go executable:
 
 ```bash
 B=$(nix build ".#packages.$NIX_SYSTEM.satellite" --print-out-paths --no-link)
-ls -l "$B"/bin/f5-vlan-demo-satellite
-timeout 5 "$B"/bin/f5-vlan-demo-satellite --help || true
+ls -l "$B"/bin/satellite
+timeout 5 "$B"/bin/satellite --help || true
 ```
 
 You'll see it start, log JSON, and then retry connecting to **Doris on port 9030** before

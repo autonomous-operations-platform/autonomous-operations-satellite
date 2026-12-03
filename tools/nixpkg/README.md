@@ -78,11 +78,11 @@ a GitHub release, switch from the vendored file to a `fetchurl` download:
 
 ```nix
 # Today — vendored, offline:
-ctfTgz = ../vendor/f5-vlan-demo-satellite-0.0.3.ctf.tgz;
+ctfTgz = ../vendor/satellite-0.0.1.ctf.tgz;
 
 # Later — a published GitHub release:
 # ctfTgz = pkgs.fetchurl {
-#   url  = "https://github.com/<org>/<repo>/releases/download/v0.0.3/f5-vlan-demo-satellite-0.0.3.ctf.tgz";
+#   url  = "https://github.com/<org>/<repo>/releases/download/v0.0.1/satellite-0.0.3.ctf.tgz";
 #   hash = "sha256-<SRI of the vendored tgz>";
 # };
 ```
