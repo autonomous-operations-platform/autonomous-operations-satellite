@@ -1,4 +1,4 @@
-# AOS Satellite Host — NixOS image layer (`tools/nixos`)
+# AOS Satellite Host — NixOS image layer (`tools/nix/nixos`)
 
 This flake builds a bootable Linux **appliance image**. It bundles the Autonomous
 Operations (AOS) satellite together with its operating system as a single, reproducible
@@ -30,7 +30,7 @@ inputs.nixpkgs.follows = "aos-nixpkg/nixpkgs";   # one shared nixpkgs pin
 **While developing locally** this is a relative `path:` input, which has two consequences:
 
 - It resolves only when this flake is accessed via the **git tree** (e.g.
-  `git+file:///repo?dir=tools/nixos#image`), because a relative path input is resolved
+  `git+file:///repo?dir=tools/nix/nixos#image`), because a relative path input is resolved
   against the repo, not against a `path:` store copy. The `.mise.toml` image tasks handle
   this (they stage the repo into a scratch git tree).
 - It is **not** locked to a revision — the build tracks whatever is on disk in `../nixpkg`.
@@ -59,7 +59,7 @@ regardless of where it is fetched. (This note is also in `flake.nix`.)
 ## File structure
 
 ```
-tools/nixos/
+tools/nix/nixos/
 ├── flake.nix              # Consumes ../nixpkg; declares the image + NixOS system.
 ├── flake.lock             # Pins inputs. Commit this.
 ├── .mise.toml             # Image build/boot tasks (image, run, boot-test, toplevel, gc).
@@ -101,7 +101,7 @@ login by design.
 
 ### Boot the VM
 
-Run it **from this directory** (`tools/nixos`):
+Run it **from this directory** (`tools/nix/nixos`):
 
 ```sh
 mise run run
@@ -267,7 +267,7 @@ mise run gc          # garbage-collect the Nix store volume and repair the profi
 ```
 
 Each image task stages the repo into a scratch git tree (so the git-ignored
-`../nixpkg/vendor/` artifact is visible) and builds `git+file:///stage?dir=tools/nixos#…`.
+`../nixpkg/vendor/` artifact is visible) and builds `git+file:///stage?dir=tools/nix/nixos#…`.
 
 ### End-to-end verification
 

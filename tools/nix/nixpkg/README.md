@@ -1,4 +1,4 @@
-# AOS Satellite — package layer (`tools/nixpkg`)
+# AOS Satellite — package layer (`tools/nix/nixpkg`)
 
 This flake packages the Autonomous Operations (AOS) satellite and its dependencies as
 reusable Nix outputs. The satellite ships as a cryptographically signed OCM artifact, and
@@ -48,7 +48,7 @@ the seed/derive/register shell logic lives **once** in `scripts/doris-*.sh` (wra
 ## File structure
 
 ```
-tools/nixpkg/
+tools/nix/nixpkg/
 ├── flake.nix              # Packages, apps, NixOS modules, dev shell.
 ├── flake.lock             # Pins every input by hash (a supply-chain control). Commit this.
 ├── .mise.toml             # Package build tasks + pinned toolchain (ocm CLI, Nix builder image).
@@ -92,7 +92,7 @@ switch is invisible to everything else. The build-time signature check is unchan
 way, so provenance holds regardless of where the bytes come from.
 
 > **`vendor/` is git-ignored** (no binaries in git). A flake built from the *git tree*
-> can't see ignored files, so build with a `path:` ref — `nix build 'path:/abs/tools/nixpkg#satellite'`
+> can't see ignored files, so build with a `path:` ref — `nix build 'path:/abs/tools/nix/nixpkg#satellite'`
 > — which copies the whole directory, ignored files included. The `.mise.toml` tasks do
 > this for you. Once the `fetchurl` toggle is flipped, `vendor/` goes away entirely.
 
@@ -126,8 +126,8 @@ inside `nix/satellite-ctf.nix`.
 #### A1. Install only the satellite binary
 
 ```sh
-nix profile install "path:tools/nixpkg"   # or a github: ref once published
-nix run "path:tools/nixpkg"                # run without installing
+nix profile install "path:tools/nix/nixpkg"   # or a github: ref once published
+nix run "path:tools/nix/nixpkg"                # run without installing
 ```
 
 Installs only the satellite executable. It does **not** install Doris or create any
@@ -142,7 +142,7 @@ self-sufficient:
 
 ```nix
 {
-  inputs.aos.url = "path:tools/nixpkg";   # or a github: ref once published
+  inputs.aos.url = "path:tools/nix/nixpkg";   # or a github: ref once published
   outputs = { self, nixpkgs, aos, ... }: {
     nixosConfigurations.my-host = nixpkgs.lib.nixosSystem {
       system = "x86_64-linux";
@@ -183,7 +183,7 @@ modules = [
 For hosts that are not NixOS but have Nix and systemd (Ubuntu, Debian, Fedora, RHEL…):
 
 ```sh
-nix build 'path:tools/nixpkg#satellite-systemd' -o /tmp/satellite-systemd
+nix build 'path:tools/nix/nixpkg#satellite-systemd' -o /tmp/satellite-systemd
 sudo /tmp/satellite-systemd/aos-ctl.sh install     # create user, drop sysctl, enable --now
 # …
 sudo /tmp/satellite-systemd/aos-ctl.sh uninstall

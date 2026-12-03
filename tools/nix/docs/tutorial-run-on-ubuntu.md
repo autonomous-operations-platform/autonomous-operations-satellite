@@ -155,7 +155,7 @@ This flake lives on your host, so copy it into the container first. Run the `doc
 ```bash
 # On the HOST, from the repo root:
 docker exec aos-nix mkdir -p /work
-docker cp tools/nixpkg aos-nix:/work/nixpkg
+docker cp tools/nix/nixpkg aos-nix:/work/nixpkg
 ```
 
 ```bash
@@ -168,7 +168,7 @@ nix build ".#packages.$NIX_SYSTEM.satellite" --print-out-paths
 > `vendor/`, which is **git-ignored** (we don't commit binaries). A flake built from the
 > git tree can't see ignored files, so the build would fail with `vendor/… does not exist`.
 > Copying the directory in with `docker cp` (or a bind mount) gives Nix the real
-> files. On the host you can build the same way with `nix build 'path:/abs/path/to/tools/nixpkg#…'` —
+> files. On the host you can build the same way with `nix build 'path:/abs/path/to/tools/nix/nixpkg#…'` —
 > a `path:` ref copies the whole directory, ignored files included.
 
 The build runs the whole supply chain: it fetches the pinned **OCM** CLI, checks
@@ -214,7 +214,7 @@ The satellite→Doris relationship is **not** in either tree: the satellite talk
 over a TCP socket at runtime, so Doris is a peer *service*, not a package dependency. That
 relationship is encoded in the orchestration layer instead — the systemd units generated
 by `.#satellite-systemd` (Step 5), where `aos-satellite.service` is ordered after the Doris
-units, and, for the appliance, the NixOS system config in `tools/nixos`. Package deps live
+units, and, for the appliance, the NixOS system config in `tools/nix/nixos`. Package deps live
 in the `.nix` files; "these services run together" lives in the units.
 
 ## Step 5 — Build and run Apache Doris

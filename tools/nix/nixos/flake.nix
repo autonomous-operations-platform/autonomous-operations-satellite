@@ -1,5 +1,5 @@
 {
-  description = "AOS satellite host — the NixOS appliance image. Consumes the tools/nixpkg package flake (satellite payload, Doris, modules) and assembles a bootable, hardened, FIPS-wired NixOS system (ADR-024).";
+  description = "AOS satellite host — the NixOS appliance image. Consumes the tools/nix/nixpkg package flake (satellite payload, Doris, modules) and assembles a bootable, hardened, FIPS-wired NixOS system (ADR-024).";
 
   inputs = {
     # The package layer: signature-verified satellite, Doris, and the reusable NixOS
@@ -8,12 +8,12 @@
     # LOCAL DEVELOPMENT (current): a relative path to the sibling package flake. Note two
     # consequences of a relative `path:` input:
     #   - It only resolves when THIS flake is accessed via the git tree, e.g.
-    #     `nix build 'git+file:///path/to/repo?dir=tools/nixos#image'`. A `path:` ref to
+    #     `nix build 'git+file:///path/to/repo?dir=tools/nix/nixos#image'`. A `path:` ref to
     #     this directory resolves `../nixpkg` against the store copy and fails.
     #   - It is NOT locked to a revision (the lock just records `path:../nixpkg`), so the
     #     build always tracks whatever is on disk next door.
     #
-    # ONCE tools/nixpkg IS PUBLISHED (e.g. its own GitHub repo), replace the line below
+    # ONCE tools/nix/nixpkg IS PUBLISHED (e.g. its own GitHub repo), replace the line below
     # with the published ref so the image pins an exact, fetchable revision:
     #
     #     aos-nixpkg.url = "github:autonomous-operations-platform/aos-nixpkg";
@@ -23,7 +23,7 @@
     # then run `nix flake update aos-nixpkg` to write the locked revision into flake.lock.
     # Nothing else in this file changes — the outputs consume `aos-nixpkg` the same way
     # regardless of where it is fetched from. If the published repo puts the flake in a
-    # subdirectory, add `?dir=tools/nixpkg` to the URL.
+    # subdirectory, add `?dir=tools/nix/nixpkg` to the URL.
     aos-nixpkg.url = "path:../nixpkg";
 
     # Follow the package layer's nixpkgs so the whole system is built from one pin.

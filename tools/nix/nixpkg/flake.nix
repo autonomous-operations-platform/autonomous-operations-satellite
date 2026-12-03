@@ -1,5 +1,5 @@
 {
-  description = "AOS satellite packaging — signature-verified OCM satellite payload, Apache Doris, and reusable NixOS modules + a portable systemd installer. The NixOS image layer (tools/nixos) consumes this flake.";
+  description = "AOS satellite packaging — signature-verified OCM satellite payload, Apache Doris, and reusable NixOS modules + a portable systemd installer. The NixOS image layer (tools/nix/nixos) consumes this flake.";
 
   inputs = {
     # Pinned release branch; the committed flake.lock pins the exact revision by hash.
@@ -65,7 +65,7 @@
           };
         });
 
-      # ── NixOS modules (consumed by the tools/nixos image layer) ────────────────
+      # ── NixOS modules (consumed by the tools/nix/nixos image layer) ────────────────
       nixosModules.default = import ./nix/module.nix;
       nixosModules.doris   = import ./nix/doris-module.nix;
 

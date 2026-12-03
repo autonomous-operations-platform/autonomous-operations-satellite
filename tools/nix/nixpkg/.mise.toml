@@ -1,8 +1,8 @@
 # .mise.toml — folder-scoped build toolchain for the AOS satellite PACKAGE layer.
 #
-# This is the package/module flake (tools/nixpkg): the signature-verified satellite
+# This is the package/module flake (tools/nix/nixpkg): the signature-verified satellite
 # payload, Apache Doris, the reusable NixOS modules, and the portable systemd installer.
-# The NixOS IMAGE layer lives in tools/nixos and has its own .mise.toml.
+# The NixOS IMAGE layer lives in tools/nix/nixos and has its own .mise.toml.
 #
 # This Mac has no Nix and mise has no Nix backend. Nix hardcodes /nix/store, so a
 # per-folder store on Darwin is fragile. Instead, mise:

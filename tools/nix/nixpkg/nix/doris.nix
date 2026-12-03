@@ -35,7 +35,7 @@ let
     or (throw "doris.nix: unsupported system ${stdenv.hostPlatform.system}");
 
   src = pkgs.fetchurl {
-    url = "https://apache-doris-releases.oss-accelerate.aliyuncs.com/${asset.filename}";
+    url = "https://apache-doris-downloads.oss-accelerate.aliyuncs.com/${asset.filename}";
     inherit (asset) hash;
   };
 in
