@@ -146,8 +146,8 @@ tools/nix
 └── nixpkg/
     └── vendor/
         ├── satellite.pub.pem
-        ├── satellite-0.0.1.ctf.tgz
-        └── satellite-0.0.1.ctf.tgz.sha256sum
+        ├── satellite.ctf.tgz
+        └── satellite.ctf.tgz.sha256sum
 ```
 
 This flake lives on your host, so copy it into the container first. Run the `docker cp`
@@ -185,6 +185,11 @@ timeout 5 "$B"/bin/satellite --help || true
 
 You'll see it start, log JSON, and then retry connecting to **Doris on port 9030** before
 giving up — expected, since Doris isn't running yet. That's Step 5.
+
+> [!NOTE]  
+> Copying files is an imperfect science, and if your files were renamed to `satellite...` or not renamed, the build might fail.
+> Be sure to double-check filenames, the sha256sum file or the `satellite-ctf.nix` file.
+> This inconvenience will go away as we progress to a stable delivery channel via OCI repositories.
 
 ### Inspecting the encoded dependency tree
 
