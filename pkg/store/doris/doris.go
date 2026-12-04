@@ -273,9 +273,9 @@ func (s *DorisStore) QueryTelemetryByTime(ctx context.Context, q store.Telemetry
 		return store.QueryResult[store.TelemetryRecord]{}, store.ErrStoreClosed
 	}
 
-	timeCol := "received_at"
-	if q.TimeField == store.BySourceTime {
-		timeCol = "source_time"
+	timeCol := "source_time"
+	if q.TimeField == store.ByReceivedAt {
+		timeCol = "received_at"
 	}
 
 	qry := "SELECT id, signal, payload, attributes, received_at, source_time FROM telemetry WHERE 1=1"

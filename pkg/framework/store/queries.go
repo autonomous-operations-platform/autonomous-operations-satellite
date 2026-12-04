@@ -21,9 +21,7 @@ type TelemetryTimeRangeQuery struct {
 	Start      time.Time
 	End        time.Time
 	Attributes map[string]string
-	// TimeField selects the timestamp column to filter and order by.
-	// Zero value (ByReceivedAt) preserves the original ReceivedAt behavior.
-	TimeField TelemetryTimeField
+	TimeField  TelemetryTimeField
 }
 
 func (q TelemetryTimeRangeQuery) Validate() error {
