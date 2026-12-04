@@ -28,7 +28,7 @@ let
   pubKey = ../vendor/satellite.pub.pem;
 
   # The signed component version inside the CTF, and the signature name from .ocm/config.
-  componentRef = "github.tools.sap/autonomous-operations/aos-demo/satellites/hello-world-satellite:0.0.3";
+  componentRef = "github.com/autonomous-operations/aos-demo/satellites/hello-world-satellite:0.0.3";
   signatureName = "satellite-sig";
   ctfTgz = ../vendor/hello-world-satellite-0.0.3.ctf.tgz;
   sha256sumFile = ../vendor/hello-world-satellite-0.0.3.ctf.tgz.sha256sum;

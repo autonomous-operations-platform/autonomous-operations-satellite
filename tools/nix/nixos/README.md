@@ -3,8 +3,7 @@
 This flake builds a bootable Linux **appliance image**. It bundles the Autonomous
 Operations (AOS) satellite together with its operating system as a single, reproducible
 unit, using [NixOS](https://nixos.org) for reproducible builds, atomic upgrades, and
-offline (air-gapped) delivery. See
-[ADR-024](https://pages.github.tools.sap/autonomous-operations/autonomous-operations/#/architecture/specifications/spec-ao/adrs/adr-024)
+offline (air-gapped) delivery. See ADR-024
 for the architecture decision that mandates this design.
 
 This layer **consumes the package layer** [`../nixpkg`](../nixpkg): it pulls the verified

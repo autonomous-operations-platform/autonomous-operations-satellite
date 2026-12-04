@@ -40,7 +40,7 @@ the version — update it, and the pname, component reference, and vendored path
 follow:
 
 ```nix
-componentRef = "github.tools.sap/.../<name>:<new-version>";   # the signed component:version
+componentRef = "github.com/.../<name>:<new-version>";   # the signed component:version
 ctfTgz        = ../vendor/<name>-<new-version>.ctf.tgz;
 sha256sumFile = ../vendor/<name>-<new-version>.ctf.tgz.sha256sum;
 version       = "<new-version>";
