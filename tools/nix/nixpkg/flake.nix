@@ -75,7 +75,7 @@
         {
           default = {
             type = "app";
-            program = "${c.satellite}/bin/f5-vlan-demo-satellite";
+            program = c.pkgs.lib.getExe c.satellite;
           };
           satellite = self.apps.${system}.default;
         });

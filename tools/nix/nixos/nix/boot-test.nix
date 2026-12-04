@@ -51,7 +51,7 @@ pkgs.testers.runNixOSTest {
     # The service is executing the verified satellite from the Nix store.
     machine.succeed(
         "systemctl show aos-satellite.service -p ExecStart "
-        "| grep -q /bin/f5-vlan-demo-satellite"
+        "| grep -q /bin/${satellite.meta.mainProgram}"
     )
   '';
 }
