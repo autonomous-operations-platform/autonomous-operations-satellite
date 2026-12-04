@@ -206,9 +206,9 @@ func (s *Store) QueryTelemetryByTime(ctx context.Context, q store.TelemetryTimeR
 
 	var out []store.TelemetryRecord
 	for _, r := range snap {
-		t := r.ReceivedAt
-		if q.TimeField == store.BySourceTime {
-			t = r.SourceTime
+		t := r.SourceTime
+		if q.TimeField == store.ByReceivedAt {
+			t = r.ReceivedAt
 		}
 		if !q.Start.IsZero() && t.Before(q.Start) {
 			continue
