@@ -141,7 +141,8 @@ nix --version && nix store info && nix flake --help >/dev/null && echo flakes-ok
 Build the OCM bundle and place it here (on your host / this repo; or adjust paths in [../nix/satellite-ctf.nix](../nix/satellite-ctf.nix)):
 
 ```
-tools/
+tools/nix
+├── nixos/...
 └── nixpkg/
     └── vendor/
         ├── satellite.pub.pem
