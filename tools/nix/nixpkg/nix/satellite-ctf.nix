@@ -28,12 +28,12 @@ let
   pubKey = ../vendor/satellite.pub.pem;
 
   # The signed component version inside the CTF, and the signature name from .ocm/config.
-  componentRef = "github.com/autonomous-operations/aos-demo/satellites/hello-world-satellite:0.0.3";
+  componentRef = "github.com/autonomous-operations-platform/hello-world-satellite:0.0.1";
   signatureName = "satellite-sig";
-  ctfTgz = ../vendor/hello-world-satellite-0.0.3.ctf.tgz;
-  sha256sumFile = ../vendor/hello-world-satellite-0.0.3.ctf.tgz.sha256sum;
+  ctfTgz = ../vendor/satellite.ctf.tgz;
+  sha256sumFile = ../vendor/satellite.ctf.tgz.sha256sum;
   satelliteExecutableName = "hello-world-satellite";
-  version = "0.0.3";
+  version = "0.0.1";
   # Later — flip to GitHub publish (same sha256, nothing else changes):
   # ctfTgz = pkgs.fetchurl {
   #   url  = "https://github.com/<org>/<repo>/releases/download/v0.0.1/hello-world-satellite-0.0.1.ctf.tgz";
