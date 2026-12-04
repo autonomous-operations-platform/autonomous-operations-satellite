@@ -50,6 +50,21 @@ func TestTelemetryTimeRangeQuery_Validate(t *testing.T) {
 			query:   store.TelemetryTimeRangeQuery{Start: later, End: now},
 			wantErr: true,
 		},
+		{
+			name:    "ByReceivedAt",
+			query:   store.TelemetryTimeRangeQuery{Start: now, TimeField: store.ByReceivedAt},
+			wantErr: false,
+		},
+		{
+			name:    "default TimeField (BySourceTime)",
+			query:   store.TelemetryTimeRangeQuery{Start: now},
+			wantErr: false,
+		},
+		{
+			name:    "unknown TimeField",
+			query:   store.TelemetryTimeRangeQuery{Start: now, TimeField: store.TelemetryTimeField("payload")},
+			wantErr: true,
+		},
 	}
 
 	for _, tc := range tests {
