@@ -355,6 +355,12 @@ let
       systemctl daemon-reload
       # shellcheck disable=SC2086  # $UNITS is an intentional space-separated list
       systemctl enable --now $UNITS
+      # daemon-reload + `enable --now` do NOT restart an already-running unit, so on a
+      # re-install the live service keeps its old /nix/store ExecStart. try-restart bounces
+      # only units already running (a no-op on first install, where enable --now just
+      # started them) so a re-install actually picks up the new store paths.
+      # shellcheck disable=SC2086
+      systemctl try-restart $UNITS
       echo ">>> done. Check: systemctl status doris-fe doris-be aos-satellite"
     }
 

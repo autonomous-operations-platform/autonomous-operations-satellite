@@ -59,7 +59,7 @@ signature-verified package, the systemd units, and the NixOS image — consumes 
 
 Pick the path that matches the target.
 
-### Plain Nix (any systemd Linux: Ubuntu, Debian, RHEL, …)
+### Plain Nix
 
 The portable installer rebuilds the units with the new `/nix/store` paths and
 re-points the live symlinks. From `tools/nix/nixpkg`:
@@ -69,11 +69,14 @@ re-points the live symlinks. From `tools/nix/nixpkg`:
 nix build .#satellite-systemd -o /tmp/satellite-systemd
 
 # Re-install: refreshes the unit symlinks and restarts the stack in order.
-sudo /tmp/satellite-systemd/aos-ctl.sh install
+/tmp/satellite-systemd/aos-ctl.sh install
 ```
 
 `install` is idempotent — re-running it re-links the units at their new store paths,
-`daemon-reload`s, and `enable --now`s them, so the satellite restarts on the new
+`daemon-reload`s, `enable --now`s them, and then `try-restart`s them. The `try-restart`
+is the step that matters on an update: `daemon-reload` and `enable --now` do not restart
+an already-running unit, so without it the live service would keep its old `ExecStart`.
+`try-restart` bounces only units already running, so the satellite picks up the new
 binary. (On a build host without Nix, build inside the pinned container instead; see
 `tools/nix/nixpkg/.mise.toml` and the tutorial.)
 
@@ -84,7 +87,7 @@ systemctl is-active aos-satellite
 journalctl -u aos-satellite --no-pager -n 12
 ```
 
-### NixOS appliance (the hardened host image)
+### NixOS
 
 The image layer (`tools/nix/nixos`) consumes the package layer through its
 `aos-nixpkg` input, so re-pinning in Step 2 is enough — the switch closure picks up
