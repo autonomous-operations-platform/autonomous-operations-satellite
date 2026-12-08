@@ -27,27 +27,27 @@ func TestTelemetryTimeRangeQuery_Validate(t *testing.T) {
 		},
 		{
 			name:    "only Start set",
-			query:   store.TelemetryTimeRangeQuery{Start: now},
+			query:   store.TelemetryTimeRangeQuery{Start: now, TimeField: store.BySourceTime},
 			wantErr: false,
 		},
 		{
 			name:    "only End set",
-			query:   store.TelemetryTimeRangeQuery{End: now},
+			query:   store.TelemetryTimeRangeQuery{End: now, TimeField: store.BySourceTime},
 			wantErr: false,
 		},
 		{
 			name:    "Start before End",
-			query:   store.TelemetryTimeRangeQuery{Start: now, End: later},
+			query:   store.TelemetryTimeRangeQuery{Start: now, End: later, TimeField: store.BySourceTime},
 			wantErr: false,
 		},
 		{
 			name:    "Start equal to End",
-			query:   store.TelemetryTimeRangeQuery{Start: now, End: now},
+			query:   store.TelemetryTimeRangeQuery{Start: now, End: now, TimeField: store.BySourceTime},
 			wantErr: false,
 		},
 		{
 			name:    "Start after End",
-			query:   store.TelemetryTimeRangeQuery{Start: later, End: now},
+			query:   store.TelemetryTimeRangeQuery{Start: later, End: now, TimeField: store.BySourceTime},
 			wantErr: true,
 		},
 		{
@@ -56,9 +56,14 @@ func TestTelemetryTimeRangeQuery_Validate(t *testing.T) {
 			wantErr: false,
 		},
 		{
-			name:    "default TimeField (BySourceTime)",
-			query:   store.TelemetryTimeRangeQuery{Start: now},
+			name:    "BySourceTime",
+			query:   store.TelemetryTimeRangeQuery{Start: now, TimeField: store.BySourceTime},
 			wantErr: false,
+		},
+		{
+			name:    "lack of TimeField",
+			query:   store.TelemetryTimeRangeQuery{Start: now},
+			wantErr: true,
 		},
 		{
 			name:    "unknown TimeField",

@@ -5,16 +5,14 @@ import (
 	"time"
 )
 
-// TelemetryTimeField selects which timestamp column a time-range query filters
-// and orders by. The zero value filters by ReceivedAt, keeping existing callers
-// unchanged.
+// TelemetryTimeField selects which timestamp column a time-range query filters and orders by
 type TelemetryTimeField string
 
 const (
 	// ByReceivedAt filters by when the framework ingested the record.
 	ByReceivedAt TelemetryTimeField = "received_at"
 	// BySourceTime filters by when the source observed the event.
-	BySourceTime TelemetryTimeField = ""
+	BySourceTime TelemetryTimeField = "source_time"
 )
 
 type TelemetryTimeRangeQuery struct {

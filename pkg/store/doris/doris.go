@@ -262,10 +262,6 @@ func (s *DorisStore) SubscribeTelemetry(ctx context.Context, filter store.Teleme
 }
 
 func (s *DorisStore) QueryTelemetryByTime(ctx context.Context, q store.TelemetryTimeRangeQuery) (store.QueryResult[store.TelemetryRecord], error) {
-	if err := q.Validate(); err != nil {
-		return store.QueryResult[store.TelemetryRecord]{}, fmt.Errorf("%w: %w", store.ErrInvalidQuery, err)
-	}
-
 	s.mu.RLock()
 	closed := s.closed
 	s.mu.RUnlock()

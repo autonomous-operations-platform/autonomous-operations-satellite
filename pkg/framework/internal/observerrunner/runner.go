@@ -94,6 +94,10 @@ func (w *storeWrapper) AddInsight(ctx context.Context, ni store.NewInsight) (sto
 }
 
 func (w *storeWrapper) QueryTelemetryByTime(ctx context.Context, q store.TelemetryTimeRangeQuery) (store.QueryResult[store.TelemetryRecord], error) {
+	if err := q.Validate(); err != nil {
+		return store.QueryResult[store.TelemetryRecord]{}, err
+	}
+
 	return w.inner.QueryTelemetryByTime(ctx, q)
 }
 

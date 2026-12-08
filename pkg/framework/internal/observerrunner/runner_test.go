@@ -378,7 +378,7 @@ func TestRun_ReadyClosedAfterSubscribe(t *testing.T) {
 
 func TestStoreWrapper_QueryTelemetryByTime_ForwardsToInner(t *testing.T) {
 	want := store.QueryResult[store.TelemetryRecord]{Records: []store.TelemetryRecord{{ID: "r1"}}}
-	q := store.TelemetryTimeRangeQuery{Start: time.UnixMilli(1), End: time.UnixMilli(2)}
+	q := store.TelemetryTimeRangeQuery{Start: time.UnixMilli(1), End: time.UnixMilli(2), TimeField: store.ByReceivedAt}
 
 	t.Run("success", func(t *testing.T) {
 		spy := newSpyStore()
@@ -404,6 +404,17 @@ func TestStoreWrapper_QueryTelemetryByTime_ForwardsToInner(t *testing.T) {
 
 		if _, err := w.QueryTelemetryByTime(context.Background(), q); !errors.Is(err, store.ErrStoreClosed) {
 			t.Errorf("want ErrStoreClosed, got %v", err)
+		}
+	})
+
+	t.Run("invalid", func(t *testing.T) {
+		spy := newSpyStore()
+		spy.queryErr = store.ErrStoreClosed
+		w := observerrunner.NewStoreWrapper(spy, "obs")
+		qq := store.TelemetryTimeRangeQuery{Start: time.UnixMilli(1), End: time.UnixMilli(2)}
+
+		if _, err := w.QueryTelemetryByTime(context.Background(), qq); !strings.HasPrefix(err.Error(), "TelemetryTimeRangeQuery: unknown TimeField") {
+			t.Errorf("want TelemetryTimeRangeQuery: unknown Timefield, got %v", err)
 		}
 	})
 }
