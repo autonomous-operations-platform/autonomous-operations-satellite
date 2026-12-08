@@ -3,8 +3,8 @@ package otlp
 import (
 	"testing"
 
-	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/ocg-connector/schema"
-	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/ocg-connector/srs"
+	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/satellite-data-api/schema"
+	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/satellite-data-api/srs"
 )
 
 func TestEncodeMatchesADRShape(t *testing.T) {

@@ -1,5 +1,5 @@
 // Package srs reads Satellite Record Store records from Apache Doris for the
-// OCG connector.
+// Satellite Data API.
 package srs
 
 import (
@@ -16,10 +16,10 @@ import (
 )
 
 const (
-	StoreTelemetry       = "srs/satellite/telemetry"
-	StoreInsights        = "srs/satellite/insights"
-	StoreActionLogs      = "srs/satellite/action_logs"
-	StoreRecordedActions = "srs/satellite/recorded_actions"
+	StoreTelemetry       = "srs/telemetry"
+	StoreInsights        = "srs/insights"
+	StoreActionLogs      = "srs/action_logs"
+	StoreRecordedActions = "srs/recorded_actions"
 )
 
 var ErrUnknownStore = errors.New("srs: unknown store")

@@ -5,7 +5,7 @@ COVERAGE_PROFILE  := $(COVERAGE_DIR)/coverage.out
 .PHONY: build clean coverage lint proto test
 
 build:
-	go build -o bin/ocg-connector ./cmd/ocg-connector
+	go build -o bin/satellite-data-api ./cmd/satellite-data-api
 
 proto:
 	buf dep update

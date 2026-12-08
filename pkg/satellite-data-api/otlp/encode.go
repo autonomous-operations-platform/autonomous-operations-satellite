@@ -3,8 +3,8 @@
 package otlp
 
 import (
-	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/ocg-connector/schema"
-	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/ocg-connector/srs"
+	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/satellite-data-api/schema"
+	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/satellite-data-api/srs"
 
 	commonpb "go.opentelemetry.io/proto/otlp/common/v1"
 	logspb "go.opentelemetry.io/proto/otlp/logs/v1"

@@ -1,5 +1,4 @@
-// Command ocg-connector serves satellite records to the OCG Satellite Connector
-// over gRPC.
+// Command satellite-data-api serves satellite records over gRPC.
 //
 // Configuration:
 //
@@ -27,10 +26,10 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/ocg-connector/logs"
-	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/ocg-connector/server"
-	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/ocg-connector/srs"
-	ocgconnectorv1 "github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/ocg-connector/v1"
+	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/satellite-data-api/logs"
+	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/satellite-data-api/server"
+	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/satellite-data-api/srs"
+	satellitedataaiv1 "github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/satellite-data-api/v1"
 	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/store/doris"
 
 	"google.golang.org/grpc"
@@ -51,7 +50,7 @@ type config struct {
 func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	if err := run(logger); err != nil {
-		logger.Error("ocg-connector exited", "err", err)
+		logger.Error("satellite-data-api exited", "err", err)
 		os.Exit(1)
 	}
 }
@@ -96,14 +95,14 @@ func serve(ctx context.Context, listen string, enableReflection bool, srv *serve
 	}
 
 	grpcServer := grpc.NewServer(opts...)
-	ocgconnectorv1.RegisterOcgConnectorServiceServer(grpcServer, srv)
+	satellitedataaiv1.RegisterSatelliteDataAPIServiceServer(grpcServer, srv)
 	if enableReflection {
 		reflection.Register(grpcServer)
 	}
 
 	errCh := make(chan error, 1)
 	go func() {
-		logger.InfoContext(ctx, "ocg-connector listening", "addr", listen)
+		logger.InfoContext(ctx, "satellite-data-api listening", "addr", listen)
 		errCh <- grpcServer.Serve(lis)
 	}()
 
@@ -126,7 +125,7 @@ func serve(ctx context.Context, listen string, enableReflection bool, srv *serve
 }
 
 func parseConfig(args []string, getenv func(string) string) (config, error) {
-	fs := flag.NewFlagSet("ocg-connector", flag.ContinueOnError)
+	fs := flag.NewFlagSet("satellite-data-api", flag.ContinueOnError)
 	listen := fs.String("listen", "127.0.0.1:8080", "gRPC listen address (no TLS/auth; see package docs before exposing beyond localhost)")
 	dorisAddr := fs.String("doris-addr", "127.0.0.1:9030", "Doris host:port")
 	dorisUser := fs.String("doris-user", "root", "Doris user")

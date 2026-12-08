@@ -1,4 +1,4 @@
-// Package logs serves component log lines to the OCG connector by scanning log
+// Package logs serves component log lines to the Satellite Data API by scanning log
 // files on demand per Fetch request. No persistent index is kept.
 package logs
 
@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/ocg-connector/srs"
+	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/satellite-data-api/srs"
 )
 
 const scopePrefix = "satellite/logs/"
@@ -42,13 +42,13 @@ func New(sources []Source, logger *slog.Logger) *Store {
 	}
 	m := make(map[string]Source, len(sources))
 	for _, src := range sources {
-		m["srs/logs/"+src.Component] = src
+		m["logs/"+src.Component] = src
 	}
 	return &Store{sources: m, log: logger.With("component", "logs")}
 }
 
 func Handles(store string) bool {
-	return strings.HasPrefix(store, "srs/logs/")
+	return strings.HasPrefix(store, "logs/")
 }
 
 func (s *Store) Close() error { return nil }

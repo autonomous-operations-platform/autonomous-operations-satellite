@@ -5,7 +5,7 @@ import (
 	"log/slog"
 	"testing"
 
-	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/ocg-connector/server"
+	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/satellite-data-api/server"
 )
 
 func env(m map[string]string) func(string) string {

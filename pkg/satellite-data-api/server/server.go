@@ -1,4 +1,4 @@
-// Package server implements the OcgConnectorService gRPC endpoint.
+// Package server implements the SatelliteDataAPIService gRPC endpoint.
 package server
 
 import (
@@ -7,10 +7,10 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/ocg-connector/logs"
-	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/ocg-connector/otlp"
-	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/ocg-connector/srs"
-	ocgconnectorv1 "github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/ocg-connector/v1"
+	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/satellite-data-api/logs"
+	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/satellite-data-api/otlp"
+	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/satellite-data-api/srs"
+	satellitedataaiv1 "github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/satellite-data-api/v1"
 	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/uuidv7"
 
 	"google.golang.org/grpc/codes"
@@ -34,7 +34,7 @@ type LogStore interface {
 }
 
 type Server struct {
-	ocgconnectorv1.UnimplementedOcgConnectorServiceServer
+	satellitedataaiv1.UnimplementedSatelliteDataAPIServiceServer
 
 	srs         SRSReader
 	logs        LogStore
@@ -50,11 +50,11 @@ func New(reader SRSReader, logStore LogStore, logger *slog.Logger) *Server {
 		srs:         reader,
 		logs:        logStore,
 		maxPageSize: DefaultMaxPageSize,
-		log:         logger.With("component", "ocg-connector"),
+		log:         logger.With("component", "satellite-data-api"),
 	}
 }
 
-func (s *Server) Fetch(ctx context.Context, req *ocgconnectorv1.FetchRequest) (*ocgconnectorv1.FetchResponse, error) {
+func (s *Server) Fetch(ctx context.Context, req *satellitedataaiv1.FetchRequest) (*satellitedataaiv1.FetchResponse, error) {
 	if req == nil {
 		return nil, status.Error(codes.InvalidArgument, "fetch: nil request")
 	}
@@ -67,7 +67,7 @@ func (s *Server) Fetch(ctx context.Context, req *ocgconnectorv1.FetchRequest) (*
 	if err != nil {
 		return nil, s.mapError(ctx, req.GetStore(), err)
 	}
-	return &ocgconnectorv1.FetchResponse{Records: otlp.Encode(records)}, nil
+	return &satellitedataaiv1.FetchResponse{Records: otlp.Encode(records)}, nil
 }
 
 func (s *Server) read(ctx context.Context, store, sinceID, schemaVersion string, limit int) ([]srs.Record, error) {

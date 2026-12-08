@@ -2,9 +2,9 @@
 // versions:
 // 	protoc-gen-go v1.36.12
 // 	protoc        (unknown)
-// source: ocg-connector/v1/ocg-connector.proto
+// source: satellite-data-api/v1/satellite_data_api.proto
 
-package ocgconnectorv1
+package satellitedataaiv1
 
 import (
 	v1 "go.opentelemetry.io/proto/otlp/logs/v1"
@@ -39,7 +39,7 @@ type FetchRequest struct {
 
 func (x *FetchRequest) Reset() {
 	*x = FetchRequest{}
-	mi := &file_ocg_connector_v1_ocg_connector_proto_msgTypes[0]
+	mi := &file_satellite_data_api_v1_satellite_data_api_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -51,7 +51,7 @@ func (x *FetchRequest) String() string {
 func (*FetchRequest) ProtoMessage() {}
 
 func (x *FetchRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ocg_connector_v1_ocg_connector_proto_msgTypes[0]
+	mi := &file_satellite_data_api_v1_satellite_data_api_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -64,7 +64,7 @@ func (x *FetchRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FetchRequest.ProtoReflect.Descriptor instead.
 func (*FetchRequest) Descriptor() ([]byte, []int) {
-	return file_ocg_connector_v1_ocg_connector_proto_rawDescGZIP(), []int{0}
+	return file_satellite_data_api_v1_satellite_data_api_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *FetchRequest) GetStore() string {
@@ -105,7 +105,7 @@ type FetchResponse struct {
 
 func (x *FetchResponse) Reset() {
 	*x = FetchResponse{}
-	mi := &file_ocg_connector_v1_ocg_connector_proto_msgTypes[1]
+	mi := &file_satellite_data_api_v1_satellite_data_api_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -117,7 +117,7 @@ func (x *FetchResponse) String() string {
 func (*FetchResponse) ProtoMessage() {}
 
 func (x *FetchResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ocg_connector_v1_ocg_connector_proto_msgTypes[1]
+	mi := &file_satellite_data_api_v1_satellite_data_api_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -130,7 +130,7 @@ func (x *FetchResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FetchResponse.ProtoReflect.Descriptor instead.
 func (*FetchResponse) Descriptor() ([]byte, []int) {
-	return file_ocg_connector_v1_ocg_connector_proto_rawDescGZIP(), []int{1}
+	return file_satellite_data_api_v1_satellite_data_api_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *FetchResponse) GetRecords() *v1.LogsData {
@@ -140,43 +140,43 @@ func (x *FetchResponse) GetRecords() *v1.LogsData {
 	return nil
 }
 
-var File_ocg_connector_v1_ocg_connector_proto protoreflect.FileDescriptor
+var File_satellite_data_api_v1_satellite_data_api_proto protoreflect.FileDescriptor
 
-const file_ocg_connector_v1_ocg_connector_proto_rawDesc = "" +
+const file_satellite_data_api_v1_satellite_data_api_proto_rawDesc = "" +
 	"\n" +
-	"$ocg-connector/v1/ocg-connector.proto\x12\x0focgconnector.v1\x1a&opentelemetry/proto/logs/v1/logs.proto\"|\n" +
+	".satellite-data-api/v1/satellite_data_api.proto\x12\x13satellitedataapi.v1\x1a&opentelemetry/proto/logs/v1/logs.proto\"|\n" +
 	"\fFetchRequest\x12\x14\n" +
 	"\x05store\x18\x01 \x01(\tR\x05store\x12\x19\n" +
 	"\bsince_id\x18\x02 \x01(\tR\asinceId\x12\x14\n" +
 	"\x05limit\x18\x03 \x01(\x05R\x05limit\x12%\n" +
 	"\x0eschema_version\x18\x04 \x01(\tR\rschemaVersion\"P\n" +
 	"\rFetchResponse\x12?\n" +
-	"\arecords\x18\x01 \x01(\v2%.opentelemetry.proto.logs.v1.LogsDataR\arecords2]\n" +
-	"\x13OcgConnectorService\x12F\n" +
-	"\x05Fetch\x12\x1d.ocgconnector.v1.FetchRequest\x1a\x1e.ocgconnector.v1.FetchResponseBoZmgithub.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/ocg-connector/v1;ocgconnectorv1b\x06proto3"
+	"\arecords\x18\x01 \x01(\v2%.opentelemetry.proto.logs.v1.LogsDataR\arecords2i\n" +
+	"\x17SatelliteDataAPIService\x12N\n" +
+	"\x05Fetch\x12!.satellitedataapi.v1.FetchRequest\x1a\".satellitedataapi.v1.FetchResponseBwZugithub.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/satellite-data-api/v1;satellitedataaiv1b\x06proto3"
 
 var (
-	file_ocg_connector_v1_ocg_connector_proto_rawDescOnce sync.Once
-	file_ocg_connector_v1_ocg_connector_proto_rawDescData []byte
+	file_satellite_data_api_v1_satellite_data_api_proto_rawDescOnce sync.Once
+	file_satellite_data_api_v1_satellite_data_api_proto_rawDescData []byte
 )
 
-func file_ocg_connector_v1_ocg_connector_proto_rawDescGZIP() []byte {
-	file_ocg_connector_v1_ocg_connector_proto_rawDescOnce.Do(func() {
-		file_ocg_connector_v1_ocg_connector_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_ocg_connector_v1_ocg_connector_proto_rawDesc), len(file_ocg_connector_v1_ocg_connector_proto_rawDesc)))
+func file_satellite_data_api_v1_satellite_data_api_proto_rawDescGZIP() []byte {
+	file_satellite_data_api_v1_satellite_data_api_proto_rawDescOnce.Do(func() {
+		file_satellite_data_api_v1_satellite_data_api_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_satellite_data_api_v1_satellite_data_api_proto_rawDesc), len(file_satellite_data_api_v1_satellite_data_api_proto_rawDesc)))
 	})
-	return file_ocg_connector_v1_ocg_connector_proto_rawDescData
+	return file_satellite_data_api_v1_satellite_data_api_proto_rawDescData
 }
 
-var file_ocg_connector_v1_ocg_connector_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
-var file_ocg_connector_v1_ocg_connector_proto_goTypes = []any{
-	(*FetchRequest)(nil),  // 0: ocgconnector.v1.FetchRequest
-	(*FetchResponse)(nil), // 1: ocgconnector.v1.FetchResponse
+var file_satellite_data_api_v1_satellite_data_api_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_satellite_data_api_v1_satellite_data_api_proto_goTypes = []any{
+	(*FetchRequest)(nil),  // 0: satellitedataapi.v1.FetchRequest
+	(*FetchResponse)(nil), // 1: satellitedataapi.v1.FetchResponse
 	(*v1.LogsData)(nil),   // 2: opentelemetry.proto.logs.v1.LogsData
 }
-var file_ocg_connector_v1_ocg_connector_proto_depIdxs = []int32{
-	2, // 0: ocgconnector.v1.FetchResponse.records:type_name -> opentelemetry.proto.logs.v1.LogsData
-	0, // 1: ocgconnector.v1.OcgConnectorService.Fetch:input_type -> ocgconnector.v1.FetchRequest
-	1, // 2: ocgconnector.v1.OcgConnectorService.Fetch:output_type -> ocgconnector.v1.FetchResponse
+var file_satellite_data_api_v1_satellite_data_api_proto_depIdxs = []int32{
+	2, // 0: satellitedataapi.v1.FetchResponse.records:type_name -> opentelemetry.proto.logs.v1.LogsData
+	0, // 1: satellitedataapi.v1.SatelliteDataAPIService.Fetch:input_type -> satellitedataapi.v1.FetchRequest
+	1, // 2: satellitedataapi.v1.SatelliteDataAPIService.Fetch:output_type -> satellitedataapi.v1.FetchResponse
 	2, // [2:3] is the sub-list for method output_type
 	1, // [1:2] is the sub-list for method input_type
 	1, // [1:1] is the sub-list for extension type_name
@@ -184,26 +184,26 @@ var file_ocg_connector_v1_ocg_connector_proto_depIdxs = []int32{
 	0, // [0:1] is the sub-list for field type_name
 }
 
-func init() { file_ocg_connector_v1_ocg_connector_proto_init() }
-func file_ocg_connector_v1_ocg_connector_proto_init() {
-	if File_ocg_connector_v1_ocg_connector_proto != nil {
+func init() { file_satellite_data_api_v1_satellite_data_api_proto_init() }
+func file_satellite_data_api_v1_satellite_data_api_proto_init() {
+	if File_satellite_data_api_v1_satellite_data_api_proto != nil {
 		return
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
-			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ocg_connector_v1_ocg_connector_proto_rawDesc), len(file_ocg_connector_v1_ocg_connector_proto_rawDesc)),
+			RawDescriptor: unsafe.Slice(unsafe.StringData(file_satellite_data_api_v1_satellite_data_api_proto_rawDesc), len(file_satellite_data_api_v1_satellite_data_api_proto_rawDesc)),
 			NumEnums:      0,
 			NumMessages:   2,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
-		GoTypes:           file_ocg_connector_v1_ocg_connector_proto_goTypes,
-		DependencyIndexes: file_ocg_connector_v1_ocg_connector_proto_depIdxs,
-		MessageInfos:      file_ocg_connector_v1_ocg_connector_proto_msgTypes,
+		GoTypes:           file_satellite_data_api_v1_satellite_data_api_proto_goTypes,
+		DependencyIndexes: file_satellite_data_api_v1_satellite_data_api_proto_depIdxs,
+		MessageInfos:      file_satellite_data_api_v1_satellite_data_api_proto_msgTypes,
 	}.Build()
-	File_ocg_connector_v1_ocg_connector_proto = out.File
-	file_ocg_connector_v1_ocg_connector_proto_goTypes = nil
-	file_ocg_connector_v1_ocg_connector_proto_depIdxs = nil
+	File_satellite_data_api_v1_satellite_data_api_proto = out.File
+	file_satellite_data_api_v1_satellite_data_api_proto_goTypes = nil
+	file_satellite_data_api_v1_satellite_data_api_proto_depIdxs = nil
 }

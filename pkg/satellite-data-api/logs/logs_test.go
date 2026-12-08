@@ -156,7 +156,7 @@ func TestQueryJSONFormat(t *testing.T) {
 	writeFile(t, src, line+"\n")
 
 	s := newStore(t, slogSrc("app", src))
-	recs, err := s.Query(context.Background(), "srs/logs/app", "", 10)
+	recs, err := s.Query(context.Background(), "logs/app", "", 10)
 	if err != nil {
 		t.Fatalf("Query: %v", err)
 	}
@@ -183,7 +183,7 @@ func TestQueryLog4jFormat(t *testing.T) {
 	writeFile(t, src, "2024-11-01 10:00:00,123 INFO (fe|42) [Class.run():9] started\n")
 
 	s := newStore(t, Source{Component: "doris", Path: src, ParseTime: Log4jParser})
-	recs, err := s.Query(context.Background(), "srs/logs/doris", "", 10)
+	recs, err := s.Query(context.Background(), "logs/doris", "", 10)
 	if err != nil {
 		t.Fatalf("Query: %v", err)
 	}
@@ -203,7 +203,7 @@ func TestQueryCRLFTrimmed(t *testing.T) {
 	writeFile(t, src, jsonLine(ts, "windows")+"\r\n")
 
 	s := newStore(t, slogSrc("app", src))
-	recs, err := s.Query(context.Background(), "srs/logs/app", "", 10)
+	recs, err := s.Query(context.Background(), "logs/app", "", 10)
 	if err != nil {
 		t.Fatalf("Query: %v", err)
 	}
@@ -222,7 +222,7 @@ func TestQueryEmptyLinesSkipped(t *testing.T) {
 	writeFile(t, src, "\n\n"+jsonLine(ts, "real")+"\n\n")
 
 	s := newStore(t, slogSrc("app", src))
-	recs, err := s.Query(context.Background(), "srs/logs/app", "", 10)
+	recs, err := s.Query(context.Background(), "logs/app", "", 10)
 	if err != nil {
 		t.Fatalf("Query: %v", err)
 	}
@@ -243,7 +243,7 @@ func TestQueryCursorFilters(t *testing.T) {
 	writeFile(t, src, line1+"\n"+line2+"\n")
 
 	s := newStore(t, slogSrc("app", src))
-	recs, err := s.Query(context.Background(), "srs/logs/app", tsNano(t1), 10)
+	recs, err := s.Query(context.Background(), "logs/app", tsNano(t1), 10)
 	if err != nil {
 		t.Fatalf("Query: %v", err)
 	}
@@ -261,7 +261,7 @@ func TestQueryCursorHumanReadable(t *testing.T) {
 
 	s := newStore(t, slogSrc("app", src))
 	// since_id as RFC3339 string instead of nanoseconds
-	recs, err := s.Query(context.Background(), "srs/logs/app", t1.Format(time.RFC3339Nano), 10)
+	recs, err := s.Query(context.Background(), "logs/app", t1.Format(time.RFC3339Nano), 10)
 	if err != nil {
 		t.Fatalf("Query: %v", err)
 	}
@@ -278,7 +278,7 @@ func TestQueryCursorGermanDate(t *testing.T) {
 
 	s := newStore(t, slogSrc("app", src))
 	// "01.11.2024" = Nov 1, 2024 midnight UTC — so t1 (10:00 UTC) is after it
-	recs, err := s.Query(context.Background(), "srs/logs/app", "01.11.2024", 10)
+	recs, err := s.Query(context.Background(), "logs/app", "01.11.2024", 10)
 	if err != nil {
 		t.Fatalf("Query: %v", err)
 	}
@@ -295,7 +295,7 @@ func TestQueryEmptyCursorReturnsAll(t *testing.T) {
 	writeFile(t, src, jsonLine(t1, "a")+"\n"+jsonLine(t2, "b")+"\n")
 
 	s := newStore(t, slogSrc("app", src))
-	recs, err := s.Query(context.Background(), "srs/logs/app", "", 10)
+	recs, err := s.Query(context.Background(), "logs/app", "", 10)
 	if err != nil {
 		t.Fatalf("Query: %v", err)
 	}
@@ -315,7 +315,7 @@ func TestQueryLimit(t *testing.T) {
 	writeFile(t, src, lines)
 
 	s := newStore(t, slogSrc("app", src))
-	recs, err := s.Query(context.Background(), "srs/logs/app", "", 2)
+	recs, err := s.Query(context.Background(), "logs/app", "", 2)
 	if err != nil {
 		t.Fatalf("Query: %v", err)
 	}
@@ -341,7 +341,7 @@ func TestQueryBinarySearchLargeFile(t *testing.T) {
 
 	pivot := base.Add(100 * time.Second)
 	s := newStore(t, slogSrc("app", src))
-	recs, err := s.Query(context.Background(), "srs/logs/app", tsNano(pivot), 1000)
+	recs, err := s.Query(context.Background(), "logs/app", tsNano(pivot), 1000)
 	if err != nil {
 		t.Fatalf("Query: %v", err)
 	}
@@ -360,7 +360,7 @@ func TestQueryBinarySearchLargeFile(t *testing.T) {
 
 func TestQuerySourceMissingIsSkipped(t *testing.T) {
 	s := newStore(t, slogSrc("app", filepath.Join(t.TempDir(), "missing.log")))
-	recs, err := s.Query(context.Background(), "srs/logs/app", "", 10)
+	recs, err := s.Query(context.Background(), "logs/app", "", 10)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -371,7 +371,7 @@ func TestQuerySourceMissingIsSkipped(t *testing.T) {
 
 func TestQueryUnknownStore(t *testing.T) {
 	s := newStore(t)
-	_, err := s.Query(context.Background(), "srs/logs/unknown", "", 10)
+	_, err := s.Query(context.Background(), "logs/unknown", "", 10)
 	if !errors.Is(err, ErrUnknownStore) {
 		t.Fatalf("err = %v, want ErrUnknownStore", err)
 	}
@@ -380,7 +380,7 @@ func TestQueryUnknownStore(t *testing.T) {
 func TestQueryInvalidCursor(t *testing.T) {
 	dir := t.TempDir()
 	s := newStore(t, slogSrc("app", filepath.Join(dir, "app.log")))
-	_, err := s.Query(context.Background(), "srs/logs/app", "not-a-time", 10)
+	_, err := s.Query(context.Background(), "logs/app", "not-a-time", 10)
 	if !errors.Is(err, ErrInvalidCursor) {
 		t.Fatalf("err = %v, want ErrInvalidCursor", err)
 	}
@@ -395,7 +395,7 @@ func TestQueryContextCanceled(t *testing.T) {
 	s := newStore(t, slogSrc("app", src))
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, err := s.Query(ctx, "srs/logs/app", "", 10)
+	_, err := s.Query(ctx, "logs/app", "", 10)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v, want context.Canceled", err)
 	}
@@ -411,10 +411,10 @@ func TestStoreCloseIsNoop(t *testing.T) {
 // --- Handles ------------------------------------------------------------------
 
 func TestHandles(t *testing.T) {
-	if !Handles("srs/logs/satellite") {
+	if !Handles("logs/satellite") {
 		t.Error("Handles(logs/satellite) should be true")
 	}
-	if !Handles("srs/logs/doris") {
+	if !Handles("logs/doris") {
 		t.Error("Handles(logs/doris) should be true")
 	}
 	if Handles("telemetry") {
@@ -462,7 +462,7 @@ func TestQueryScanErrorPropagates(t *testing.T) {
 	t.Cleanup(func() { _ = os.Chmod(restricted, 0o600) })
 
 	s := newStore(t, Source{Component: "restricted", Path: restricted, ParseTime: SlogParser})
-	_, err := s.Query(context.Background(), "srs/logs/restricted", "", 10)
+	_, err := s.Query(context.Background(), "logs/restricted", "", 10)
 	if err == nil {
 		t.Fatal("expected error for unreadable file")
 	}

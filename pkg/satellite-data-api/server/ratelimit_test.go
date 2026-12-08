@@ -29,7 +29,7 @@ func TestUnaryRateLimitInterceptor(t *testing.T) {
 		called++
 		return "ok", nil
 	}
-	info := &grpc.UnaryServerInfo{FullMethod: "/ocgconnector.v1.OcgConnectorService/Fetch"}
+	info := &grpc.UnaryServerInfo{FullMethod: "/satellitedataapi.v1.SatelliteDataAPIService/Fetch"}
 
 	resp, err := interceptor(context.Background(), nil, info, handler)
 	if err != nil {
