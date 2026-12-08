@@ -128,3 +128,6 @@ docs/superpowers
 
 # syft generated
 sbom.spdx.json
+
+# vendored proto dependencies (Bruno dev tooling only)
+proto/opentelemetry/

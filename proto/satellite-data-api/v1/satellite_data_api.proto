@@ -1,0 +1,35 @@
+syntax = "proto3";
+
+package satellitedataapi.v1;
+
+import "opentelemetry/proto/logs/v1/logs.proto";
+
+option go_package = "github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/satellite-data-api/v1;satellitedataaiv1";
+
+
+// SatelliteDataAPIService pulls pages of records per store using cursor-based polling.
+
+service SatelliteDataAPIService {
+  // Fetch returns the next page of records in a store.
+  rpc Fetch(FetchRequest) returns (FetchResponse);
+}
+
+// FetchRequest selects a store and a cursor position.
+message FetchRequest {
+  // store names the record store to read. One of:
+  // "srs/telemetry", "srs/insights",
+  // "srs/action_logs", "srs/recorded_actions",
+  // "logs/satellite", "logs/doris" (any "logs/<component>").
+  string store = 1;
+
+  string since_id = 2;
+
+  int32 limit = 3;
+
+  string schema_version = 4;
+}
+
+// FetchResponse is one page of records, ordered ascending by UUIDv7.
+message FetchResponse {
+  opentelemetry.proto.logs.v1.LogsData records = 1;
+}
