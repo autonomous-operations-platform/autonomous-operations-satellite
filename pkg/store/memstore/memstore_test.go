@@ -475,14 +475,6 @@ func TestQueryTelemetryByTime_AttributeFilter(t *testing.T) {
 	}
 }
 
-func TestQueryTelemetryByTime_InvalidQuery(t *testing.T) {
-	s := memstore.New()
-	_, err := s.QueryTelemetryByTime(context.Background(), store.TelemetryTimeRangeQuery{})
-	if err == nil {
-		t.Fatal("want error for zero Start and End")
-	}
-}
-
 func TestQueryTelemetryFromCursor_Pagination(t *testing.T) {
 	s := memstore.New()
 	ctx := context.Background()

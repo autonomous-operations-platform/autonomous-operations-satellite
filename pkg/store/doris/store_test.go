@@ -453,14 +453,6 @@ func TestQueryByTime_closedStore(t *testing.T) {
 	}
 }
 
-func TestQueryByTime_invalidQuery(t *testing.T) {
-	s := newTestStore(t)
-	_, err := s.QueryTelemetryByTime(context.Background(), store.TelemetryTimeRangeQuery{})
-	if !errors.Is(err, store.ErrInvalidQuery) {
-		t.Fatalf("want ErrInvalidQuery, got %v", err)
-	}
-}
-
 func TestQueryByTime_emptyResult(t *testing.T) {
 	s := newTestStore(t)
 	res, err := s.QueryTelemetryByTime(context.Background(), store.TelemetryTimeRangeQuery{

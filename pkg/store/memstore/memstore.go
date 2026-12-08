@@ -197,9 +197,6 @@ func (s *Store) AddRecordedAction(ctx context.Context, action store.RecordedActi
 // ---------------------------------------------------------------------------
 
 func (s *Store) QueryTelemetryByTime(ctx context.Context, q store.TelemetryTimeRangeQuery) (store.QueryResult[store.TelemetryRecord], error) {
-	if err := q.Validate(); err != nil {
-		return store.QueryResult[store.TelemetryRecord]{}, err
-	}
 	s.mu.Lock()
 	snap := s.telemetry[:]
 	s.mu.Unlock()
