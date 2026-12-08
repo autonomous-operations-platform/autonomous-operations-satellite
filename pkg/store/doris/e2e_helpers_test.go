@@ -86,8 +86,6 @@ func newTelemetryRecord() store.TelemetryRecord {
 		Payload:    []byte(`{"value":1}`),
 		Attributes: map[string]string{"env": "test"},
 		ReceivedAt: now,
-		// SourceTime is deliberately distinct from ReceivedAt so round-trip
-		// assertions can tell the two columns apart.
 		SourceTime: now.Add(-30 * time.Second),
 	}
 }
