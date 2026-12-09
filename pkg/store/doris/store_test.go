@@ -476,14 +476,6 @@ func TestQueryFromCursor_closedStore(t *testing.T) {
 	}
 }
 
-func TestQueryFromCursor_invalidQuery(t *testing.T) {
-	s := newTestStore(t)
-	_, err := s.QueryTelemetryFromCursor(context.Background(), store.TelemetryCursorQuery{Count: 0})
-	if !errors.Is(err, store.ErrInvalidQuery) {
-		t.Fatalf("want ErrInvalidQuery, got %v", err)
-	}
-}
-
 func TestQueryFromCursor_invalidCursor(t *testing.T) {
 	s := newTestStore(t)
 	_, err := s.QueryTelemetryFromCursor(context.Background(), store.TelemetryCursorQuery{

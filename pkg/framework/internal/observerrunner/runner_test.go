@@ -449,4 +449,15 @@ func TestStoreWrapper_QueryTelemetryFromCursor_ForwardsToInner(t *testing.T) {
 			t.Errorf("want ErrStoreClosed, got %v", err)
 		}
 	})
+
+	t.Run("invalid", func(t *testing.T) {
+		spy := newSpyStore()
+		spy.queryErr = store.ErrStoreClosed
+		w := observerrunner.NewStoreWrapper(spy, "obs")
+		qq := store.TelemetryCursorQuery{AfterID: "cursor-1", Count: 0}
+
+		if _, err := w.QueryTelemetryFromCursor(context.Background(), qq); !strings.HasPrefix(err.Error(), "TelemetryCursorQuery: Count must be > 0") {
+			t.Errorf("want TelemetryCursorQuery: Count must be > 0, got %v", err)
+		}
+	})
 }

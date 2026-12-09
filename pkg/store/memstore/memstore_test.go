@@ -578,14 +578,6 @@ func TestQueryTelemetryFromCursor_AttributeFilter(t *testing.T) {
 	}
 }
 
-func TestQueryTelemetryFromCursor_InvalidQuery(t *testing.T) {
-	s := memstore.New()
-	_, err := s.QueryTelemetryFromCursor(context.Background(), store.TelemetryCursorQuery{Count: 0})
-	if err == nil {
-		t.Fatal("want error for Count=0")
-	}
-}
-
 // ---------------------------------------------------------------------------
 // Concurrency
 // ---------------------------------------------------------------------------

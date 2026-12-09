@@ -171,5 +171,9 @@ func (w *storeWrapper) QueryTelemetryByTime(ctx context.Context, q store.Telemet
 }
 
 func (w *storeWrapper) QueryTelemetryFromCursor(ctx context.Context, q store.TelemetryCursorQuery) (store.QueryResult[store.TelemetryRecord], error) {
+	if err := q.Validate(); err != nil {
+		return store.QueryResult[store.TelemetryRecord]{}, err
+	}
+
 	return w.inner.QueryTelemetryFromCursor(ctx, q)
 }
