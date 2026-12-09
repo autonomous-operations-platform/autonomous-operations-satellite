@@ -162,18 +162,10 @@ func (w *storeWrapper) AddActionLog(ctx context.Context, log store.NewActionLog)
 	return id, err
 }
 
-func (w *storeWrapper) QueryTelemetryByTime(ctx context.Context, q store.TelemetryTimeRangeQuery) (store.QueryResult[store.TelemetryRecord], error) {
-	if err := q.Validate(); err != nil {
-		return store.QueryResult[store.TelemetryRecord]{}, err
-	}
-
+func (w *storeWrapper) QueryTelemetryByTime(ctx context.Context, q store.ValidatedTelemetryTimeRangeQuery) (store.QueryResult[store.TelemetryRecord], error) {
 	return w.inner.QueryTelemetryByTime(ctx, q)
 }
 
-func (w *storeWrapper) QueryTelemetryFromCursor(ctx context.Context, q store.TelemetryCursorQuery) (store.QueryResult[store.TelemetryRecord], error) {
-	if err := q.Validate(); err != nil {
-		return store.QueryResult[store.TelemetryRecord]{}, err
-	}
-
+func (w *storeWrapper) QueryTelemetryFromCursor(ctx context.Context, q store.ValidatedTelemetryCursorQuery) (store.QueryResult[store.TelemetryRecord], error) {
 	return w.inner.QueryTelemetryFromCursor(ctx, q)
 }

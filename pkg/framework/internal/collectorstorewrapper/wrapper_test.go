@@ -49,10 +49,10 @@ func (s *spyStore) SubscribeInsights(context.Context, store.InsightFilter) (<-ch
 }
 func (s *spyStore) AddActionLog(context.Context, store.ActionLog) error           { return nil }
 func (s *spyStore) AddRecordedAction(context.Context, store.RecordedAction) error { return nil }
-func (s *spyStore) QueryTelemetryByTime(context.Context, store.TelemetryTimeRangeQuery) (store.QueryResult[store.TelemetryRecord], error) {
+func (s *spyStore) QueryTelemetryByTime(context.Context, store.ValidatedTelemetryTimeRangeQuery) (store.QueryResult[store.TelemetryRecord], error) {
 	return store.QueryResult[store.TelemetryRecord]{}, nil
 }
-func (s *spyStore) QueryTelemetryFromCursor(context.Context, store.TelemetryCursorQuery) (store.QueryResult[store.TelemetryRecord], error) {
+func (s *spyStore) QueryTelemetryFromCursor(context.Context, store.ValidatedTelemetryCursorQuery) (store.QueryResult[store.TelemetryRecord], error) {
 	return store.QueryResult[store.TelemetryRecord]{}, nil
 }
 func (s *spyStore) Close() {}
