@@ -317,9 +317,6 @@ func (s *DorisStore) QueryTelemetryByTime(ctx context.Context, q store.Telemetry
 }
 
 func (s *DorisStore) QueryTelemetryFromCursor(ctx context.Context, q store.TelemetryCursorQuery) (store.QueryResult[store.TelemetryRecord], error) {
-	if err := q.Validate(); err != nil {
-		return store.QueryResult[store.TelemetryRecord]{}, fmt.Errorf("%w: %w", store.ErrInvalidQuery, err)
-	}
 	if q.AfterID != "" && !uuidv7.IsValid(string(q.AfterID)) {
 		return store.QueryResult[store.TelemetryRecord]{}, store.ErrInvalidID
 	}

@@ -222,9 +222,6 @@ func (s *Store) QueryTelemetryByTime(ctx context.Context, q store.TelemetryTimeR
 }
 
 func (s *Store) QueryTelemetryFromCursor(ctx context.Context, q store.TelemetryCursorQuery) (store.QueryResult[store.TelemetryRecord], error) {
-	if err := q.Validate(); err != nil {
-		return store.QueryResult[store.TelemetryRecord]{}, err
-	}
 	s.mu.Lock()
 	snap := s.telemetry[:]
 	s.mu.Unlock()
