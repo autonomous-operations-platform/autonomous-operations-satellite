@@ -22,19 +22,27 @@ type TelemetryTimeRangeQuery struct {
 	TimeField  TelemetryTimeField
 }
 
-func (q TelemetryTimeRangeQuery) Validate() error {
+// ValidatedTelemetryTimeRangeQuery is the proof that Validate was called.
+// It can only be constructed via TelemetryTimeRangeQuery.Validate.
+type ValidatedTelemetryTimeRangeQuery struct {
+	q TelemetryTimeRangeQuery
+}
+
+func (v ValidatedTelemetryTimeRangeQuery) Inner() TelemetryTimeRangeQuery { return v.q }
+
+func (q TelemetryTimeRangeQuery) Validate() (ValidatedTelemetryTimeRangeQuery, error) {
 	if q.Start.IsZero() && q.End.IsZero() {
-		return fmt.Errorf("TelemetryTimeRangeQuery: both Start and End are zero")
+		return ValidatedTelemetryTimeRangeQuery{}, fmt.Errorf("TelemetryTimeRangeQuery: both Start and End are zero")
 	}
 	if !q.End.IsZero() && q.Start.After(q.End) {
-		return fmt.Errorf("TelemetryTimeRangeQuery: Start (%v) is after End (%v)", q.Start, q.End)
+		return ValidatedTelemetryTimeRangeQuery{}, fmt.Errorf("TelemetryTimeRangeQuery: Start (%v) is after End (%v)", q.Start, q.End)
 	}
 	switch q.TimeField {
 	case ByReceivedAt, BySourceTime:
 	default:
-		return fmt.Errorf("TelemetryTimeRangeQuery: unknown TimeField %q", q.TimeField)
+		return ValidatedTelemetryTimeRangeQuery{}, fmt.Errorf("TelemetryTimeRangeQuery: unknown TimeField %q", q.TimeField)
 	}
-	return nil
+	return ValidatedTelemetryTimeRangeQuery{q}, nil
 }
 
 type TelemetryCursorQuery struct {
@@ -43,11 +51,19 @@ type TelemetryCursorQuery struct {
 	Attributes map[string]string
 }
 
-func (q TelemetryCursorQuery) Validate() error {
+// ValidatedTelemetryCursorQuery is the proof that Validate was called.
+// It can only be constructed via TelemetryCursorQuery.Validate.
+type ValidatedTelemetryCursorQuery struct {
+	q TelemetryCursorQuery
+}
+
+func (v ValidatedTelemetryCursorQuery) Inner() TelemetryCursorQuery { return v.q }
+
+func (q TelemetryCursorQuery) Validate() (ValidatedTelemetryCursorQuery, error) {
 	if q.Count <= 0 {
-		return fmt.Errorf("TelemetryCursorQuery: Count must be > 0, got %d", q.Count)
+		return ValidatedTelemetryCursorQuery{}, fmt.Errorf("TelemetryCursorQuery: Count must be > 0, got %d", q.Count)
 	}
-	return nil
+	return ValidatedTelemetryCursorQuery{q}, nil
 }
 
 type QueryResult[T any] struct {

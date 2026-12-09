@@ -20,15 +20,15 @@ type CollectorStore interface {
 // ObserverStore is the store surface exposed to Observers.
 type ObserverStore interface {
 	AddInsight(ctx context.Context, insight NewInsight) (RecordID, error)
-	QueryTelemetryByTime(ctx context.Context, q TelemetryTimeRangeQuery) (QueryResult[TelemetryRecord], error)
-	QueryTelemetryFromCursor(ctx context.Context, q TelemetryCursorQuery) (QueryResult[TelemetryRecord], error)
+	QueryTelemetryByTime(ctx context.Context, q ValidatedTelemetryTimeRangeQuery) (QueryResult[TelemetryRecord], error)
+	QueryTelemetryFromCursor(ctx context.Context, q ValidatedTelemetryCursorQuery) (QueryResult[TelemetryRecord], error)
 }
 
 // OperatorStore is the store surface exposed to Operators.
 type OperatorStore interface {
 	AddActionLog(ctx context.Context, log NewActionLog) (RecordID, error)
-	QueryTelemetryByTime(ctx context.Context, q TelemetryTimeRangeQuery) (QueryResult[TelemetryRecord], error)
-	QueryTelemetryFromCursor(ctx context.Context, q TelemetryCursorQuery) (QueryResult[TelemetryRecord], error)
+	QueryTelemetryByTime(ctx context.Context, q ValidatedTelemetryTimeRangeQuery) (QueryResult[TelemetryRecord], error)
+	QueryTelemetryFromCursor(ctx context.Context, q ValidatedTelemetryCursorQuery) (QueryResult[TelemetryRecord], error)
 }
 
 // Store is the full interface held by runners. Components receive only their
@@ -43,8 +43,8 @@ type Store interface {
 	AddActionLog(ctx context.Context, log ActionLog) error
 	AddRecordedAction(ctx context.Context, action RecordedAction) error
 
-	QueryTelemetryByTime(ctx context.Context, q TelemetryTimeRangeQuery) (QueryResult[TelemetryRecord], error)
-	QueryTelemetryFromCursor(ctx context.Context, q TelemetryCursorQuery) (QueryResult[TelemetryRecord], error)
+	QueryTelemetryByTime(ctx context.Context, q ValidatedTelemetryTimeRangeQuery) (QueryResult[TelemetryRecord], error)
+	QueryTelemetryFromCursor(ctx context.Context, q ValidatedTelemetryCursorQuery) (QueryResult[TelemetryRecord], error)
 
 	Close()
 }
