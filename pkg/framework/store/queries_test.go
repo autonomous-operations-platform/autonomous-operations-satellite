@@ -27,34 +27,54 @@ func TestTelemetryTimeRangeQuery_Validate(t *testing.T) {
 		},
 		{
 			name:    "only Start set",
-			query:   store.TelemetryTimeRangeQuery{Start: now},
+			query:   store.TelemetryTimeRangeQuery{Start: now, TimeField: store.BySourceTime},
 			wantErr: false,
 		},
 		{
 			name:    "only End set",
-			query:   store.TelemetryTimeRangeQuery{End: now},
+			query:   store.TelemetryTimeRangeQuery{End: now, TimeField: store.BySourceTime},
 			wantErr: false,
 		},
 		{
 			name:    "Start before End",
-			query:   store.TelemetryTimeRangeQuery{Start: now, End: later},
+			query:   store.TelemetryTimeRangeQuery{Start: now, End: later, TimeField: store.BySourceTime},
 			wantErr: false,
 		},
 		{
 			name:    "Start equal to End",
-			query:   store.TelemetryTimeRangeQuery{Start: now, End: now},
+			query:   store.TelemetryTimeRangeQuery{Start: now, End: now, TimeField: store.BySourceTime},
 			wantErr: false,
 		},
 		{
 			name:    "Start after End",
-			query:   store.TelemetryTimeRangeQuery{Start: later, End: now},
+			query:   store.TelemetryTimeRangeQuery{Start: later, End: now, TimeField: store.BySourceTime},
+			wantErr: true,
+		},
+		{
+			name:    "ByReceivedAt",
+			query:   store.TelemetryTimeRangeQuery{Start: now, TimeField: store.ByReceivedAt},
+			wantErr: false,
+		},
+		{
+			name:    "BySourceTime",
+			query:   store.TelemetryTimeRangeQuery{Start: now, TimeField: store.BySourceTime},
+			wantErr: false,
+		},
+		{
+			name:    "lack of TimeField",
+			query:   store.TelemetryTimeRangeQuery{Start: now},
+			wantErr: true,
+		},
+		{
+			name:    "unknown TimeField",
+			query:   store.TelemetryTimeRangeQuery{Start: now, TimeField: store.TelemetryTimeField("payload")},
 			wantErr: true,
 		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			err := tc.query.Validate()
+			_, err := tc.query.Validate()
 			if (err != nil) != tc.wantErr {
 				t.Errorf("Validate() error = %v, wantErr %v", err, tc.wantErr)
 			}
@@ -96,7 +116,7 @@ func TestTelemetryCursorQuery_Validate(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			err := tc.query.Validate()
+			_, err := tc.query.Validate()
 			if (err != nil) != tc.wantErr {
 				t.Errorf("Validate() error = %v, wantErr %v", err, tc.wantErr)
 			}

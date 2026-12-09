@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 
+	wrapperbase "github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/framework/internal"
 	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/framework/observer"
 	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/framework/store"
 )
@@ -51,7 +52,11 @@ func (r *Runner) Run(ctx context.Context) error {
 			if !ok {
 				return nil
 			}
-			wrapped := &storeWrapper{inner: r.store, observerName: r.observer.Name(), logger: r.logger}
+			wrapped := &storeWrapper{
+				WrapperBase:  wrapperbase.WrapperBase{Inner: r.store},
+				observerName: r.observer.Name(),
+				logger:       r.logger,
+			}
 			if err := r.observer.Detect(ctx, r.logger, rec, wrapped); err != nil {
 				r.logger.ErrorContext(ctx, "detect error", "err", err)
 			}
@@ -60,22 +65,14 @@ func (r *Runner) Run(ctx context.Context) error {
 }
 
 type storeWrapper struct {
-	inner        store.Store
+	wrapperbase.WrapperBase
 	observerName string
 	logger       *slog.Logger
-	idGen        func() store.RecordID
-}
-
-func (w *storeWrapper) newID() store.RecordID {
-	if w.idGen != nil {
-		return w.idGen()
-	}
-	return store.NewID()
 }
 
 func (w *storeWrapper) AddInsight(ctx context.Context, ni store.NewInsight) (store.RecordID, error) {
-	id := w.newID()
-	err := w.inner.AddInsight(ctx, store.Insight{
+	id := w.NewID()
+	err := w.Inner.AddInsight(ctx, store.Insight{
 		ID:              id,
 		ObserverName:    w.observerName,
 		Pattern:         ni.Pattern,
@@ -91,12 +88,4 @@ func (w *storeWrapper) AddInsight(ctx context.Context, ni store.NewInsight) (sto
 			"insight_id", id, "pattern", ni.Pattern, "severity", ni.Severity, "summary", ni.Summary)
 	}
 	return id, err
-}
-
-func (w *storeWrapper) QueryTelemetryByTime(ctx context.Context, q store.TelemetryTimeRangeQuery) (store.QueryResult[store.TelemetryRecord], error) {
-	return w.inner.QueryTelemetryByTime(ctx, q)
-}
-
-func (w *storeWrapper) QueryTelemetryFromCursor(ctx context.Context, q store.TelemetryCursorQuery) (store.QueryResult[store.TelemetryRecord], error) {
-	return w.inner.QueryTelemetryFromCursor(ctx, q)
 }

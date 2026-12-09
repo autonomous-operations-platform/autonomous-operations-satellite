@@ -19,6 +19,9 @@ import (
 //nolint:gochecknoglobals // this is a global used inside a test
 var fakeRowsRegistry sync.Map
 
+//nolint:gochecknoglobals // captures the last telemetry SELECT per DSN for assertions
+var fakeQueryRegistry sync.Map
+
 //nolint:gochecknoinits // this initializes a test
 func init() {
 	sql.Register("fakerows", rowsDriver{})
@@ -52,10 +55,11 @@ func (s *rowsStmt) Exec(_ []driver.Value) (driver.Result, error) {
 }
 
 func (s *rowsStmt) Query(_ []driver.Value) (driver.Rows, error) {
-	cols := []string{"id", "signal", "payload", "attributes", "received_at"}
+	cols := []string{"id", "signal", "payload", "attributes", "received_at", "source_time"}
 	if !strings.Contains(s.query, "FROM telemetry") {
 		return &cannedRows{cols: cols}, nil
 	}
+	fakeQueryRegistry.Store(s.dsn, s.query)
 	var data [][]driver.Value
 	if v, ok := fakeRowsRegistry.Load(s.dsn); ok {
 		data = v.([][]driver.Value)
@@ -96,7 +100,7 @@ func (s *failStmt) Query(_ []driver.Value) (driver.Rows, error) {
 }
 
 func row(id, signal, payload, attrs string) []driver.Value {
-	return []driver.Value{id, signal, payload, attrs, time.Time{}}
+	return []driver.Value{id, signal, payload, attrs, time.Time{}, time.Time{}}
 }
 
 func newRowStore(t *testing.T, rows [][]driver.Value) *DorisStore {
@@ -155,10 +159,15 @@ func TestQueryByTime_returnsRows(t *testing.T) {
 		row(id2, "logs", `{"b":2}`, `{"service.name":"payment"}`),
 	})
 
-	res, err := s.QueryTelemetryByTime(context.Background(), store.TelemetryTimeRangeQuery{
-		Start: time.Now().Add(-time.Hour),
-		End:   time.Now().Add(time.Hour),
-	})
+	q, err := store.TelemetryTimeRangeQuery{
+		Start:     time.Now().Add(-time.Hour),
+		End:       time.Now().Add(time.Hour),
+		TimeField: store.BySourceTime,
+	}.Validate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := s.QueryTelemetryByTime(context.Background(), q)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,10 +190,15 @@ func TestQueryByTime_attributeFilter(t *testing.T) {
 		row(id2, "metrics", `{}`, `{"service.name":"payment"}`),
 	})
 
-	res, err := s.QueryTelemetryByTime(context.Background(), store.TelemetryTimeRangeQuery{
+	attrQ, err := store.TelemetryTimeRangeQuery{
 		Start:      time.Now().Add(-time.Hour),
 		Attributes: map[string]string{"service.name": "nginx"},
-	})
+		TimeField:  store.BySourceTime,
+	}.Validate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := s.QueryTelemetryByTime(context.Background(), attrQ)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,11 +210,69 @@ func TestQueryByTime_attributeFilter(t *testing.T) {
 	}
 }
 
+func TestQueryByTime_defaultFiltersBySourceTime(t *testing.T) {
+	s := newRowStore(t, nil)
+	q, err := store.TelemetryTimeRangeQuery{
+		Start:     time.Now().Add(-time.Hour),
+		End:       time.Now().Add(time.Hour),
+		TimeField: store.BySourceTime,
+	}.Validate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.QueryTelemetryByTime(context.Background(), q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, ok := fakeQueryRegistry.Load(t.Name())
+	if !ok {
+		t.Fatal("no telemetry query was captured")
+	}
+	qry := v.(string)
+	if !strings.Contains(qry, "source_time >= ?") || !strings.Contains(qry, "source_time < ?") {
+		t.Fatalf("expected source_time range predicates, got: %s", qry)
+	}
+	if !strings.Contains(qry, "ORDER BY source_time ASC") {
+		t.Fatalf("expected ordering by source_time, got: %s", qry)
+	}
+	if strings.Contains(qry, "received_at >= ?") || strings.Contains(qry, "received_at < ?") {
+		t.Fatalf("received_at must not be used for filtering when TimeField=BySourceTime: %s", qry)
+	}
+}
+
+func TestQueryByTime_optionallayFiltersByReceivedAt(t *testing.T) {
+	s := newRowStore(t, nil)
+	q, err := store.TelemetryTimeRangeQuery{
+		Start:     time.Now().Add(-time.Hour),
+		TimeField: store.ByReceivedAt,
+	}.Validate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.QueryTelemetryByTime(context.Background(), q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, ok := fakeQueryRegistry.Load(t.Name())
+	if !ok {
+		t.Fatal("no telemetry query was captured")
+	}
+	qry := v.(string)
+	if !strings.Contains(qry, "received_at >= ?") || !strings.Contains(qry, "ORDER BY received_at ASC") {
+		t.Fatalf("default TimeField must filter and order by received_at, got: %s", qry)
+	}
+}
+
 func TestQueryByTime_startOnly(t *testing.T) {
 	s := newRowStore(t, nil)
-	_, err := s.QueryTelemetryByTime(context.Background(), store.TelemetryTimeRangeQuery{
-		Start: time.Now().Add(-time.Hour),
-	})
+	q, err := store.TelemetryTimeRangeQuery{
+		Start:     time.Now().Add(-time.Hour),
+		TimeField: store.BySourceTime,
+	}.Validate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.QueryTelemetryByTime(context.Background(), q)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -208,9 +280,14 @@ func TestQueryByTime_startOnly(t *testing.T) {
 
 func TestQueryByTime_endOnly(t *testing.T) {
 	s := newRowStore(t, nil)
-	_, err := s.QueryTelemetryByTime(context.Background(), store.TelemetryTimeRangeQuery{
-		End: time.Now(),
-	})
+	q, err := store.TelemetryTimeRangeQuery{
+		End:       time.Now(),
+		TimeField: store.BySourceTime,
+	}.Validate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.QueryTelemetryByTime(context.Background(), q)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -225,7 +302,8 @@ func TestQueryByTime_queryError(t *testing.T) {
 		db:          db,
 		log:         slog.Default(),
 	}
-	_, err := s.QueryTelemetryByTime(context.Background(), store.TelemetryTimeRangeQuery{Start: time.Now()})
+	errQ, _ := store.TelemetryTimeRangeQuery{Start: time.Now(), TimeField: store.BySourceTime}.Validate()
+	_, err := s.QueryTelemetryByTime(context.Background(), errQ)
 	if err == nil {
 		t.Fatal("expected query error")
 	}
@@ -239,7 +317,11 @@ func TestQueryFromCursor_returnsRows(t *testing.T) {
 		row(id2, "metrics", `{}`, `{}`),
 	})
 
-	res, err := s.QueryTelemetryFromCursor(context.Background(), store.TelemetryCursorQuery{Count: 10})
+	cq, err := store.TelemetryCursorQuery{Count: 10}.Validate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := s.QueryTelemetryFromCursor(context.Background(), cq)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -262,7 +344,11 @@ func TestQueryFromCursor_hasMore(t *testing.T) {
 		row(id3, "metrics", `{}`, `{}`),
 	})
 
-	res, err := s.QueryTelemetryFromCursor(context.Background(), store.TelemetryCursorQuery{Count: 2})
+	hasMoreQ, err := store.TelemetryCursorQuery{Count: 2}.Validate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := s.QueryTelemetryFromCursor(context.Background(), hasMoreQ)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -281,10 +367,14 @@ func TestQueryFromCursor_withAfterID(t *testing.T) {
 		row(next, "metrics", `{}`, `{}`),
 	})
 
-	res, err := s.QueryTelemetryFromCursor(context.Background(), store.TelemetryCursorQuery{
+	afterQ, err := store.TelemetryCursorQuery{
 		AfterID: store.RecordID(after),
 		Count:   10,
-	})
+	}.Validate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := s.QueryTelemetryFromCursor(context.Background(), afterQ)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -301,10 +391,14 @@ func TestQueryFromCursor_attributeFilter(t *testing.T) {
 		row(id2, "metrics", `{}`, `{"env":"dev"}`),
 	})
 
-	res, err := s.QueryTelemetryFromCursor(context.Background(), store.TelemetryCursorQuery{
+	attrCursorQ, err := store.TelemetryCursorQuery{
 		Count:      10,
 		Attributes: map[string]string{"env": "prod"},
-	})
+	}.Validate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := s.QueryTelemetryFromCursor(context.Background(), attrCursorQ)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -322,7 +416,8 @@ func TestQueryFromCursor_queryError(t *testing.T) {
 		db:          db,
 		log:         slog.Default(),
 	}
-	_, err := s.QueryTelemetryFromCursor(context.Background(), store.TelemetryCursorQuery{Count: 10})
+	cursorErrQ, _ := store.TelemetryCursorQuery{Count: 10}.Validate()
+	_, err := s.QueryTelemetryFromCursor(context.Background(), cursorErrQ)
 	if err == nil {
 		t.Fatal("expected query error")
 	}
@@ -334,9 +429,11 @@ func TestQueryByTime_malformedAttributes(t *testing.T) {
 		row(id, "metrics", `{}`, `not-valid-json`),
 	})
 
-	res, err := s.QueryTelemetryByTime(context.Background(), store.TelemetryTimeRangeQuery{
-		Start: time.Now().Add(-time.Hour),
-	})
+	malformedQ, _ := store.TelemetryTimeRangeQuery{
+		Start:     time.Now().Add(-time.Hour),
+		TimeField: store.BySourceTime,
+	}.Validate()
+	res, err := s.QueryTelemetryByTime(context.Background(), malformedQ)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -421,7 +518,7 @@ func (*rowsIterErrStmt) Query(_ []driver.Value) (driver.Rows, error) {
 	return &rowsIterErrRowsObj{}, nil
 }
 func (*rowsIterErrRowsObj) Columns() []string {
-	return []string{"id", "signal", "payload", "attributes", "received_at"}
+	return []string{"id", "signal", "payload", "attributes", "received_at", "source_time"}
 }
 func (*rowsIterErrRowsObj) Close() error                { return nil }
 func (*rowsIterErrRowsObj) Next(_ []driver.Value) error { return errRowsIterator }
@@ -446,9 +543,11 @@ func newRowsIterErrStore(t *testing.T) *DorisStore {
 
 func TestQueryByTime_rowsIteratorError(t *testing.T) {
 	s := newRowsIterErrStore(t)
-	_, err := s.QueryTelemetryByTime(context.Background(), store.TelemetryTimeRangeQuery{
-		Start: time.Now().Add(-time.Hour),
-	})
+	iterErrTimeQ, _ := store.TelemetryTimeRangeQuery{
+		Start:     time.Now().Add(-time.Hour),
+		TimeField: store.BySourceTime,
+	}.Validate()
+	_, err := s.QueryTelemetryByTime(context.Background(), iterErrTimeQ)
 	if err == nil {
 		t.Fatal("expected rows iterator error")
 	}
@@ -456,7 +555,8 @@ func TestQueryByTime_rowsIteratorError(t *testing.T) {
 
 func TestQueryFromCursor_rowsIteratorError(t *testing.T) {
 	s := newRowsIterErrStore(t)
-	_, err := s.QueryTelemetryFromCursor(context.Background(), store.TelemetryCursorQuery{Count: 10})
+	iterErrCursorQ, _ := store.TelemetryCursorQuery{Count: 10}.Validate()
+	_, err := s.QueryTelemetryFromCursor(context.Background(), iterErrCursorQ)
 	if err == nil {
 		t.Fatal("expected rows iterator error")
 	}
@@ -509,9 +609,11 @@ func TestQueryByTime_scanError(t *testing.T) {
 		insightSubs: make(map[*insightSubscriber]struct{}),
 		db:          db,
 	}
-	_, err := s.QueryTelemetryByTime(context.Background(), store.TelemetryTimeRangeQuery{
-		Start: time.Now().Add(-time.Hour),
-	})
+	scanErrTimeQ, _ := store.TelemetryTimeRangeQuery{
+		Start:     time.Now().Add(-time.Hour),
+		TimeField: store.BySourceTime,
+	}.Validate()
+	_, err := s.QueryTelemetryByTime(context.Background(), scanErrTimeQ)
 	if err == nil {
 		t.Fatal("expected scan error")
 	}
@@ -529,7 +631,8 @@ func TestQueryFromCursor_scanError(t *testing.T) {
 		insightSubs: make(map[*insightSubscriber]struct{}),
 		db:          db,
 	}
-	_, err := s.QueryTelemetryFromCursor(context.Background(), store.TelemetryCursorQuery{Count: 10})
+	scanErrCursorQ, _ := store.TelemetryCursorQuery{Count: 10}.Validate()
+	_, err := s.QueryTelemetryFromCursor(context.Background(), scanErrCursorQ)
 	if err == nil {
 		t.Fatal("expected scan error")
 	}

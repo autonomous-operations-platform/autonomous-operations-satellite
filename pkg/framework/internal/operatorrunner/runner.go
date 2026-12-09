@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 
+	wrapperbase "github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/framework/internal"
 	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/framework/operator"
 	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/framework/store"
 )
@@ -102,7 +103,11 @@ func (r *Runner) handleInsight(ctx context.Context, insight store.Insight) {
 		"severity", insight.Severity,
 	)
 
-	wrapped := &storeWrapper{inner: r.store, executionID: executionID, logger: execLogger}
+	wrapped := &storeWrapper{
+		WrapperBase: wrapperbase.WrapperBase{Inner: r.store},
+		executionID: executionID,
+		logger:      execLogger,
+	}
 	err := r.operator.Execute(ctx, execLogger, insight, wrapped)
 
 	state := store.StateSuccess
@@ -131,22 +136,14 @@ func (r *Runner) handleInsight(ctx context.Context, insight store.Insight) {
 }
 
 type storeWrapper struct {
-	inner       store.Store
+	wrapperbase.WrapperBase
 	executionID store.RecordID
 	logger      *slog.Logger
-	idGen       func() store.RecordID
-}
-
-func (w *storeWrapper) newID() store.RecordID {
-	if w.idGen != nil {
-		return w.idGen()
-	}
-	return store.NewID()
 }
 
 func (w *storeWrapper) AddActionLog(ctx context.Context, log store.NewActionLog) (store.RecordID, error) {
-	id := w.newID()
-	err := w.inner.AddActionLog(ctx, store.ActionLog{
+	id := w.NewID()
+	err := w.Inner.AddActionLog(ctx, store.ActionLog{
 		ID:          id,
 		ExecutionID: w.executionID,
 		StepID:      log.StepID,
@@ -160,12 +157,4 @@ func (w *storeWrapper) AddActionLog(ctx context.Context, log store.NewActionLog)
 			"step_id", log.StepID, "state", log.State, "description", log.Description)
 	}
 	return id, err
-}
-
-func (w *storeWrapper) QueryTelemetryByTime(ctx context.Context, q store.TelemetryTimeRangeQuery) (store.QueryResult[store.TelemetryRecord], error) {
-	return w.inner.QueryTelemetryByTime(ctx, q)
-}
-
-func (w *storeWrapper) QueryTelemetryFromCursor(ctx context.Context, q store.TelemetryCursorQuery) (store.QueryResult[store.TelemetryRecord], error) {
-	return w.inner.QueryTelemetryFromCursor(ctx, q)
 }

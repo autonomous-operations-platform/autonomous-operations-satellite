@@ -120,7 +120,8 @@ func (s *DorisStore) initSchema() error {
 			signal       VARCHAR(50)  NOT NULL,
 			payload      STRING       NOT NULL,
 			attributes   VARIANT      NOT NULL,
-			received_at  DATETIME(3)  NOT NULL
+			received_at  DATETIME(3)  NOT NULL,
+			source_time  DATETIME(3)  NOT NULL
 		) DUPLICATE KEY(id)
 		DISTRIBUTED BY HASH(id) BUCKETS 3
 		PROPERTIES ("replication_num" = "1")`,
@@ -206,7 +207,7 @@ func (s *DorisStore) AddTelemetry(ctx context.Context, records []store.Telemetry
 }
 
 func (s *DorisStore) flushTelemetry(ctx context.Context, batch []store.TelemetryRecord) error {
-	numArgs := 5
+	numArgs := 6
 	row := "(" + strings.TrimSuffix(strings.Repeat("?,", numArgs), ",") + ")"
 	placeholders := strings.TrimSuffix(strings.Repeat(row+",", len(batch)), ",")
 	args := make([]any, 0, len(batch)*numArgs)
@@ -219,11 +220,11 @@ func (s *DorisStore) flushTelemetry(ctx context.Context, batch []store.Telemetry
 		}
 		args = append(args,
 			string(rec.ID), string(rec.Signal), string(rec.Payload),
-			string(attrs), timeArg(rec.ReceivedAt),
+			string(attrs), timeArg(rec.ReceivedAt), timeArg(rec.SourceTime),
 		)
 	}
 	_, err := s.db.ExecContext(ctx,
-		"INSERT INTO telemetry (id, signal, payload, attributes, received_at) VALUES "+placeholders, //nolint:gosec // G202: placeholders are synthesized, no user input
+		"INSERT INTO telemetry (id, signal, payload, attributes, received_at, source_time) VALUES "+placeholders, //nolint:gosec // G202: placeholders are synthesized, no user input
 		args...,
 	)
 	if err != nil {
@@ -260,11 +261,7 @@ func (s *DorisStore) SubscribeTelemetry(ctx context.Context, filter store.Teleme
 	return sub.sc.C(), nil
 }
 
-func (s *DorisStore) QueryTelemetryByTime(ctx context.Context, q store.TelemetryTimeRangeQuery) (store.QueryResult[store.TelemetryRecord], error) {
-	if err := q.Validate(); err != nil {
-		return store.QueryResult[store.TelemetryRecord]{}, fmt.Errorf("%w: %w", store.ErrInvalidQuery, err)
-	}
-
+func (s *DorisStore) QueryTelemetryByTime(ctx context.Context, q store.ValidatedTelemetryTimeRangeQuery) (store.QueryResult[store.TelemetryRecord], error) {
 	s.mu.RLock()
 	closed := s.closed
 	s.mu.RUnlock()
@@ -272,17 +269,23 @@ func (s *DorisStore) QueryTelemetryByTime(ctx context.Context, q store.Telemetry
 		return store.QueryResult[store.TelemetryRecord]{}, store.ErrStoreClosed
 	}
 
-	qry := "SELECT id, signal, payload, attributes, received_at FROM telemetry WHERE 1=1"
+	inner := q.Inner()
+	timeCol := "source_time"
+	if inner.TimeField == store.ByReceivedAt {
+		timeCol = "received_at"
+	}
+
+	qry := "SELECT id, signal, payload, attributes, received_at, source_time FROM telemetry WHERE 1=1"
 	args := []any{}
-	if !q.Start.IsZero() {
-		qry += " AND received_at >= ?"
-		args = append(args, timeArg(q.Start))
+	if !inner.Start.IsZero() {
+		qry += " AND " + timeCol + " >= ?"
+		args = append(args, timeArg(inner.Start))
 	}
-	if !q.End.IsZero() {
-		qry += " AND received_at < ?"
-		args = append(args, timeArg(q.End))
+	if !inner.End.IsZero() {
+		qry += " AND " + timeCol + " < ?"
+		args = append(args, timeArg(inner.End))
 	}
-	if conds, cargs := attrConds(q.Attributes); len(conds) > 0 {
+	if conds, cargs := attrConds(inner.Attributes); len(conds) > 0 {
 		// Attribute keys are identifiers and cannot be bound as SQL parameters; they
 		// are constrained to [A-Za-z0-9_.:/-] by attrKeyRE above, which excludes every
 		// character needed to break out of the attributes['...'] literal.
@@ -290,7 +293,7 @@ func (s *DorisStore) QueryTelemetryByTime(ctx context.Context, q store.Telemetry
 		qry += " AND " + strings.Join(conds, " AND ")
 		args = append(args, cargs...)
 	}
-	qry += " ORDER BY received_at ASC"
+	qry += " ORDER BY " + timeCol + " ASC"
 
 	rows, err := s.db.QueryContext(ctx, qry, args...)
 	if err != nil {
@@ -304,7 +307,7 @@ func (s *DorisStore) QueryTelemetryByTime(ctx context.Context, q store.Telemetry
 		if err != nil {
 			return store.QueryResult[store.TelemetryRecord]{}, err
 		}
-		if attrsMatch(rec.Attributes, q.Attributes) {
+		if attrsMatch(rec.Attributes, inner.Attributes) {
 			records = append(records, rec)
 		}
 	}
@@ -314,11 +317,9 @@ func (s *DorisStore) QueryTelemetryByTime(ctx context.Context, q store.Telemetry
 	return store.QueryResult[store.TelemetryRecord]{Records: records}, nil
 }
 
-func (s *DorisStore) QueryTelemetryFromCursor(ctx context.Context, q store.TelemetryCursorQuery) (store.QueryResult[store.TelemetryRecord], error) {
-	if err := q.Validate(); err != nil {
-		return store.QueryResult[store.TelemetryRecord]{}, fmt.Errorf("%w: %w", store.ErrInvalidQuery, err)
-	}
-	if q.AfterID != "" && !uuidv7.IsValid(string(q.AfterID)) {
+func (s *DorisStore) QueryTelemetryFromCursor(ctx context.Context, q store.ValidatedTelemetryCursorQuery) (store.QueryResult[store.TelemetryRecord], error) {
+	inner := q.Inner()
+	if inner.AfterID != "" && !uuidv7.IsValid(string(inner.AfterID)) {
 		return store.QueryResult[store.TelemetryRecord]{}, store.ErrInvalidID
 	}
 
@@ -329,14 +330,14 @@ func (s *DorisStore) QueryTelemetryFromCursor(ctx context.Context, q store.Telem
 		return store.QueryResult[store.TelemetryRecord]{}, store.ErrStoreClosed
 	}
 
-	qry := "SELECT id, signal, payload, attributes, received_at FROM telemetry"
+	qry := "SELECT id, signal, payload, attributes, received_at, source_time FROM telemetry"
 	var conds []string
 	args := []any{}
-	if q.AfterID != "" {
+	if inner.AfterID != "" {
 		conds = append(conds, "id > ?")
-		args = append(args, string(q.AfterID))
+		args = append(args, string(inner.AfterID))
 	}
-	if ac, cargs := attrConds(q.Attributes); len(ac) > 0 {
+	if ac, cargs := attrConds(inner.Attributes); len(ac) > 0 {
 		conds = append(conds, ac...)
 		args = append(args, cargs...)
 	}
@@ -348,7 +349,7 @@ func (s *DorisStore) QueryTelemetryFromCursor(ctx context.Context, q store.Telem
 		qry += " WHERE " + strings.Join(conds, " AND ")
 	}
 	qry += " ORDER BY id ASC LIMIT ?"
-	args = append(args, q.Count+1)
+	args = append(args, inner.Count+1)
 
 	rows, err := s.db.QueryContext(ctx, qry, args...)
 	if err != nil {
@@ -362,7 +363,7 @@ func (s *DorisStore) QueryTelemetryFromCursor(ctx context.Context, q store.Telem
 		if err != nil {
 			return store.QueryResult[store.TelemetryRecord]{}, err
 		}
-		if attrsMatch(rec.Attributes, q.Attributes) {
+		if attrsMatch(rec.Attributes, inner.Attributes) {
 			matched = append(matched, rec)
 		}
 	}
@@ -370,9 +371,9 @@ func (s *DorisStore) QueryTelemetryFromCursor(ctx context.Context, q store.Telem
 		return store.QueryResult[store.TelemetryRecord]{}, fmt.Errorf("doris QueryTelemetryFromCursor rows: %w", err)
 	}
 
-	hasMore := len(matched) > q.Count
+	hasMore := len(matched) > inner.Count
 	if hasMore {
-		matched = matched[:q.Count]
+		matched = matched[:inner.Count]
 	}
 	var nextCursor store.RecordID
 	if hasMore && len(matched) > 0 {
@@ -561,14 +562,15 @@ func (s *DorisStore) Close() {
 func scanTelemetry(rows *sql.Rows) (store.TelemetryRecord, error) {
 	var rec store.TelemetryRecord
 	var signal, attrsJSON, payload string
-	var receivedAt dorisTime
-	if err := rows.Scan(&rec.ID, &signal, &payload, &attrsJSON, &receivedAt); err != nil {
+	var receivedAt, sourceTime dorisTime
+	if err := rows.Scan(&rec.ID, &signal, &payload, &attrsJSON, &receivedAt, &sourceTime); err != nil {
 		return rec, fmt.Errorf("doris scan telemetry: %w", err)
 	}
 	rec.Signal = store.Signal(signal)
 	rec.Payload = []byte(payload)
 	rec.Attributes = flattenAttrs(attrsJSON)
 	rec.ReceivedAt = receivedAt.t
+	rec.SourceTime = sourceTime.t
 	return rec, nil
 }
 
