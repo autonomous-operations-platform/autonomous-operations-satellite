@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/framework/internal/storebase"
+	wrapperbase "github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/framework/internal"
 	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/framework/observer"
 	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/framework/store"
 )
@@ -53,7 +53,7 @@ func (r *Runner) Run(ctx context.Context) error {
 				return nil
 			}
 			wrapped := &storeWrapper{
-				Wrapper:      storebase.Wrapper{Inner: r.store},
+				WrapperBase:  wrapperbase.WrapperBase{Inner: r.store},
 				observerName: r.observer.Name(),
 				logger:       r.logger,
 			}
@@ -65,7 +65,7 @@ func (r *Runner) Run(ctx context.Context) error {
 }
 
 type storeWrapper struct {
-	storebase.Wrapper
+	wrapperbase.WrapperBase
 	observerName string
 	logger       *slog.Logger
 }

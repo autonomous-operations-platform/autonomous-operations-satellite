@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/framework/internal/storebase"
+	wrapperbase "github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/framework/internal"
 	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/framework/operator"
 	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/framework/store"
 )
@@ -104,7 +104,7 @@ func (r *Runner) handleInsight(ctx context.Context, insight store.Insight) {
 	)
 
 	wrapped := &storeWrapper{
-		Wrapper:     storebase.Wrapper{Inner: r.store},
+		WrapperBase: wrapperbase.WrapperBase{Inner: r.store},
 		executionID: executionID,
 		logger:      execLogger,
 	}
@@ -136,7 +136,7 @@ func (r *Runner) handleInsight(ctx context.Context, insight store.Insight) {
 }
 
 type storeWrapper struct {
-	storebase.Wrapper
+	wrapperbase.WrapperBase
 	executionID store.RecordID
 	logger      *slog.Logger
 }
