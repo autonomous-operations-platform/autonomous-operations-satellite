@@ -6,12 +6,14 @@ import (
 	"log/slog"
 
 	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/framework/operator"
+	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/framework/secrets"
 	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/framework/store"
 )
 
 type Runner struct {
 	operator operator.Operator
 	store    store.Store
+	secrets  secrets.Getter
 	logger   *slog.Logger
 	ready    chan struct{}
 	idGen    func() store.RecordID
@@ -24,16 +26,20 @@ func (r *Runner) newID() store.RecordID {
 	return store.NewID()
 }
 
-func New(s store.Store, op operator.Operator) *Runner {
+func New(s store.Store, op operator.Operator, sec secrets.Getter) *Runner {
 	if s == nil {
 		panic("operatorrunner: store must not be nil")
 	}
 	if op == nil {
 		panic("operatorrunner: operator must not be nil")
 	}
+	if sec == nil {
+		panic("operatorrunner: secrets must not be nil")
+	}
 	return &Runner{
 		store:    s,
 		operator: op,
+		secrets:  sec,
 		logger:   slog.Default().With("component", "operator", "name", op.Name()),
 		ready:    make(chan struct{}),
 	}
@@ -103,7 +109,7 @@ func (r *Runner) handleInsight(ctx context.Context, insight store.Insight) {
 	)
 
 	wrapped := &storeWrapper{inner: r.store, executionID: executionID, logger: execLogger}
-	err := r.operator.Execute(ctx, execLogger, insight, wrapped)
+	err := r.operator.Execute(ctx, execLogger, insight, wrapped, r.secrets)
 
 	state := store.StateSuccess
 	if err != nil {

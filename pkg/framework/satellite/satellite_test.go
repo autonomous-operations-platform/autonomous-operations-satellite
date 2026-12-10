@@ -10,6 +10,7 @@ import (
 
 	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/framework/registry"
 	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/framework/satellite"
+	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/framework/secrets"
 	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/framework/store"
 	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/store/memstore"
 )
@@ -32,8 +33,9 @@ func newSpyCollector(name string) *spyCollector {
 	return &spyCollector{name: name, setup: make(chan setupCall, 1)}
 }
 
-func (c *spyCollector) Name() string { return c.name }
-func (c *spyCollector) Setup(ctx context.Context, _ *slog.Logger, st store.CollectorStore) {
+func (c *spyCollector) Name() string                { return c.name }
+func (c *spyCollector) RequiredSecretIds() []string { return nil }
+func (c *spyCollector) Setup(ctx context.Context, _ *slog.Logger, st store.CollectorStore, _ secrets.Getter) {
 	c.setup <- setupCall{ctx, st}
 }
 
@@ -43,17 +45,19 @@ func (c *spyCollector) Setup(ctx context.Context, _ *slog.Logger, st store.Colle
 
 type spyObserver struct{ name string }
 
+func (o *spyObserver) RequiredSecretIds() []string   { return nil }
 func (o *spyObserver) Name() string                  { return o.name }
 func (o *spyObserver) Filter() store.TelemetryFilter { return store.TelemetryFilter{} }
-func (o *spyObserver) Detect(_ context.Context, _ *slog.Logger, _ store.TelemetryRecord, _ store.ObserverStore) error {
+func (o *spyObserver) Detect(_ context.Context, _ *slog.Logger, _ store.TelemetryRecord, _ store.ObserverStore, _ secrets.Getter) error {
 	return nil
 }
 
 type spyOperator struct{ name string }
 
+func (o *spyOperator) RequiredSecretIds() []string { return nil }
 func (o *spyOperator) Name() string                { return o.name }
 func (o *spyOperator) Filter() store.InsightFilter { return store.InsightFilter{} }
-func (o *spyOperator) Execute(_ context.Context, _ *slog.Logger, _ store.Insight, _ store.OperatorStore) error {
+func (o *spyOperator) Execute(_ context.Context, _ *slog.Logger, _ store.Insight, _ store.OperatorStore, _ secrets.Getter) error {
 	return nil
 }
 
@@ -720,5 +724,130 @@ func TestRun_ContextCanceled_NotLogged(t *testing.T) {
 
 	if n := handler.errorCount(); n != 0 {
 		t.Errorf("expected no Error-level logs on clean shutdown, got %d", n)
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Secrets
+// ---------------------------------------------------------------------------
+
+type fakeSource struct {
+	mu      sync.Mutex
+	fetched []string
+	values  map[string]string
+}
+
+func (f *fakeSource) Fetch(_ context.Context, id string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.fetched = append(f.fetched, id)
+	return f.values[id], nil
+}
+
+// secretResult is what one component observed when it tried to read secrets.
+type secretResult struct {
+	kind        string
+	declared    string // value returned for the component's own declared ID
+	declaredErr error
+	otherErr    error // error returned for another component's ID
+}
+
+// secretProbe reads its declared ID and the next component's ID, then reports.
+type secretProbe struct {
+	kind, own, other string
+	out              chan<- secretResult
+}
+
+func (p *secretProbe) RequiredSecretIds() []string { return []string{p.own} }
+
+func (p *secretProbe) probe(ctx context.Context, sec secrets.Getter) {
+	v, err := sec.Get(ctx, p.own)
+	_, otherErr := sec.Get(ctx, p.other)
+	p.out <- secretResult{kind: p.kind, declared: v, declaredErr: err, otherErr: otherErr}
+}
+
+type probeCollector struct{ secretProbe }
+
+func (c *probeCollector) Name() string { return "probe-collector" }
+func (c *probeCollector) Setup(ctx context.Context, _ *slog.Logger, st store.CollectorStore, sec secrets.Getter) {
+	c.probe(ctx, sec)
+	_, _ = st.AddTelemetry(ctx, []store.NewTelemetryRecord{{Signal: store.SignalMetrics}})
+}
+
+type probeObserver struct{ secretProbe }
+
+func (o *probeObserver) Name() string                  { return "probe-observer" }
+func (o *probeObserver) Filter() store.TelemetryFilter { return store.TelemetryFilter{} }
+func (o *probeObserver) Detect(ctx context.Context, _ *slog.Logger, _ store.TelemetryRecord, st store.ObserverStore, sec secrets.Getter) error {
+	o.probe(ctx, sec)
+	_, err := st.AddInsight(ctx, store.NewInsight{Pattern: "p", Severity: store.SeverityCritical})
+	return err
+}
+
+type probeOperator struct{ secretProbe }
+
+func (o *probeOperator) Name() string                { return "probe-operator" }
+func (o *probeOperator) Filter() store.InsightFilter { return store.InsightFilter{} }
+func (o *probeOperator) Execute(ctx context.Context, _ *slog.Logger, _ store.Insight, _ store.OperatorStore, sec secrets.Getter) error {
+	o.probe(ctx, sec)
+	return nil
+}
+
+// TestRun_Secrets_ScopedPerComponent runs a collector, observer and operator
+// through the whole pipeline. Each may read only its own declared secret.
+func TestRun_Secrets_ScopedPerComponent(t *testing.T) {
+	t.Cleanup(func() { registry.Reset(t) })
+
+	out := make(chan secretResult, 3)
+	registry.RegisterCollector(&probeCollector{secretProbe{"collector", "col-secret", "obs-secret", out}})
+	registry.RegisterObserver(&probeObserver{secretProbe{"observer", "obs-secret", "op-secret", out}})
+	registry.RegisterOperator(&probeOperator{secretProbe{"operator", "op-secret", "col-secret", out}})
+
+	src := &fakeSource{values: map[string]string{
+		"col-secret": "c-val", "obs-secret": "o-val", "op-secret": "p-val",
+	}}
+	cancel, done := startSatellite(t, satellite.Config{Store: memstore.New(), Secrets: src})
+	defer func() { cancel(); _ = awaitReturn(t, done) }()
+
+	want := map[string]string{"collector": "c-val", "observer": "o-val", "operator": "p-val"}
+	for range want {
+		select {
+		case r := <-out:
+			if r.declaredErr != nil || r.declared != want[r.kind] {
+				t.Errorf("%s: got (%q, %v), want (%q, nil)", r.kind, r.declared, r.declaredErr, want[r.kind])
+			}
+			if !errors.Is(r.otherErr, secrets.ErrNotDeclared) {
+				t.Errorf("%s: undeclared ID error = %v, want ErrNotDeclared", r.kind, r.otherErr)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("timed out waiting for component secret probes")
+		}
+	}
+
+	src.mu.Lock()
+	defer src.mu.Unlock()
+	if len(src.fetched) != 3 {
+		t.Errorf("source fetched %v, want exactly the 3 declared IDs", src.fetched)
+	}
+}
+
+// TestRun_Secrets_NilSource_ReturnsErrNoSource verifies a satellite without a
+// SecretSource still starts and denies declared secrets with ErrNoSource.
+func TestRun_Secrets_NilSource_ReturnsErrNoSource(t *testing.T) {
+	t.Cleanup(func() { registry.Reset(t) })
+
+	out := make(chan secretResult, 1)
+	registry.RegisterCollector(&probeCollector{secretProbe{"collector", "col-secret", "x", out}})
+
+	cancel, done := startSatellite(t, satellite.Config{Store: memstore.New()})
+	defer func() { cancel(); _ = awaitReturn(t, done) }()
+
+	select {
+	case r := <-out:
+		if !errors.Is(r.declaredErr, secrets.ErrNoSource) {
+			t.Errorf("declared err = %v, want ErrNoSource", r.declaredErr)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for collector probe")
 	}
 }

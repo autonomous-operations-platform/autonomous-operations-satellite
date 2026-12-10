@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/framework/internal/observerrunner"
+	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/framework/observer"
+	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/framework/secrets"
 	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/framework/store"
 	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/store/memstore"
 )
@@ -39,24 +41,39 @@ func (s *safeBuf) String() string {
 // Spy observer
 // ---------------------------------------------------------------------------
 
+// fakeSecrets is a no-op secrets.Getter. Its distinct address lets tests check
+// that the runner forwards the exact Getter it was given.
+type fakeSecrets struct{ _ byte }
+
+func (*fakeSecrets) Get(context.Context, string) (string, error) { return "", nil }
+
+var testSecrets = &fakeSecrets{}
+
+func newRunner(s store.Store, obs observer.Observer) *observerrunner.Runner {
+	return observerrunner.New(s, obs, testSecrets)
+}
+
 type spyObserver struct {
-	name     string
-	filter   store.TelemetryFilter
-	called   chan store.TelemetryRecord
-	onDetect func(context.Context, store.ObserverStore)
-	retErr   error
+	gotSecrets chan secrets.Getter
+	name       string
+	filter     store.TelemetryFilter
+	called     chan store.TelemetryRecord
+	onDetect   func(context.Context, store.ObserverStore)
+	retErr     error
 }
 
 func newSpyObs(name string, f store.TelemetryFilter) *spyObserver {
-	return &spyObserver{name: name, filter: f, called: make(chan store.TelemetryRecord, 16)}
+	return &spyObserver{name: name, filter: f, called: make(chan store.TelemetryRecord, 16), gotSecrets: make(chan secrets.Getter, 16)}
 }
 
+func (o *spyObserver) RequiredSecretIds() []string   { return nil }
 func (o *spyObserver) Name() string                  { return o.name }
 func (o *spyObserver) Filter() store.TelemetryFilter { return o.filter }
-func (o *spyObserver) Detect(ctx context.Context, _ *slog.Logger, r store.TelemetryRecord, s store.ObserverStore) error {
+func (o *spyObserver) Detect(ctx context.Context, _ *slog.Logger, r store.TelemetryRecord, s store.ObserverStore, sec secrets.Getter) error {
 	if o.onDetect != nil {
 		o.onDetect(ctx, s)
 	}
+	o.gotSecrets <- sec
 	o.called <- r
 	return o.retErr
 }
@@ -153,7 +170,7 @@ func TestNew_PanicsOnNilStore(t *testing.T) {
 			t.Error("expected panic for nil store")
 		}
 	}()
-	observerrunner.New(nil, newSpyObs("o", store.TelemetryFilter{}))
+	newRunner(nil, newSpyObs("o", store.TelemetryFilter{}))
 }
 
 func TestNew_PanicsOnNilObserver(t *testing.T) {
@@ -162,7 +179,7 @@ func TestNew_PanicsOnNilObserver(t *testing.T) {
 			t.Error("expected panic for nil observer")
 		}
 	}()
-	observerrunner.New(newSpyStore(), nil)
+	newRunner(newSpyStore(), nil)
 }
 
 // ---------------------------------------------------------------------------
@@ -172,7 +189,7 @@ func TestNew_PanicsOnNilObserver(t *testing.T) {
 func TestRun_SubscribeError(t *testing.T) {
 	st := newSpyStore()
 	st.subErr = store.ErrStoreClosed
-	runner := observerrunner.New(st, newSpyObs("o", store.TelemetryFilter{}))
+	runner := newRunner(st, newSpyObs("o", store.TelemetryFilter{}))
 
 	err := runner.Run(context.Background())
 	if !errors.Is(err, store.ErrStoreClosed) {
@@ -181,7 +198,7 @@ func TestRun_SubscribeError(t *testing.T) {
 }
 
 func TestRun_CancelContext(t *testing.T) {
-	runner := observerrunner.New(newSpyStore(), newSpyObs("o", store.TelemetryFilter{}))
+	runner := newRunner(newSpyStore(), newSpyObs("o", store.TelemetryFilter{}))
 	cancel, done := startRunner(t, runner.Run)
 	cancel()
 	if err := awaitDone(t, done); !errors.Is(err, context.Canceled) {
@@ -191,7 +208,7 @@ func TestRun_CancelContext(t *testing.T) {
 
 func TestRun_ChannelClose_ReturnsNil(t *testing.T) {
 	st := newSpyStore()
-	runner := observerrunner.New(st, newSpyObs("o", store.TelemetryFilter{}))
+	runner := newRunner(st, newSpyObs("o", store.TelemetryFilter{}))
 	_, done := startRunner(t, runner.Run)
 	close(st.telCh)
 	if err := awaitDone(t, done); err != nil {
@@ -206,7 +223,7 @@ func TestRun_ChannelClose_ReturnsNil(t *testing.T) {
 func TestRun_DetectCalledWithRecord(t *testing.T) {
 	st := newSpyStore()
 	obs := newSpyObs("o", store.TelemetryFilter{})
-	cancel, _ := startRunner(t, observerrunner.New(st, obs).Run)
+	cancel, _ := startRunner(t, newRunner(st, obs).Run)
 	defer cancel()
 
 	want := store.TelemetryRecord{ID: "test-id", Signal: store.SignalMetrics}
@@ -216,13 +233,25 @@ func TestRun_DetectCalledWithRecord(t *testing.T) {
 	if got.ID != want.ID {
 		t.Errorf("Detect got ID %s, want %s", got.ID, want.ID)
 	}
+	if sec := <-obs.gotSecrets; sec != secrets.Getter(testSecrets) {
+		t.Errorf("Detect got secrets %v, want the runner's Getter", sec)
+	}
+}
+
+func TestNew_NilSecrets_Panics(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("expected panic for nil secrets")
+		}
+	}()
+	observerrunner.New(newSpyStore(), newSpyObs("o", store.TelemetryFilter{}), nil)
 }
 
 func TestRun_DetectError_ContinuesProcessing(t *testing.T) {
 	st := newSpyStore()
 	obs := newSpyObs("o", store.TelemetryFilter{})
 	obs.retErr = errors.New("detect failed")
-	cancel, _ := startRunner(t, observerrunner.New(st, obs).Run)
+	cancel, _ := startRunner(t, newRunner(st, obs).Run)
 	defer cancel()
 
 	st.telCh <- store.TelemetryRecord{Signal: store.SignalMetrics}
@@ -250,7 +279,7 @@ func (s *telSubNotifier) SubscribeTelemetry(ctx context.Context, f store.Telemet
 func TestRun_FilterRespected(t *testing.T) {
 	ns := &telSubNotifier{Store: memstore.New(), subscribed: make(chan struct{}, 1)}
 	obs := newSpyObs("o", store.TelemetryFilter{Signal: store.SignalMetrics})
-	cancel, _ := startRunner(t, observerrunner.New(ns, obs).Run)
+	cancel, _ := startRunner(t, newRunner(ns, obs).Run)
 	defer cancel()
 
 	select {
@@ -319,7 +348,7 @@ func TestRun_AddInsight_InjectsObserverName(t *testing.T) {
 		}
 	}
 
-	cancel, _ := startRunner(t, observerrunner.New(st, obs).Run)
+	cancel, _ := startRunner(t, newRunner(st, obs).Run)
 	defer cancel()
 
 	st.telCh <- store.TelemetryRecord{Signal: store.SignalMetrics}
@@ -350,7 +379,7 @@ func TestRun_AddInsight_LogsAtInfo(t *testing.T) {
 		}
 	}
 
-	cancel, _ := startRunner(t, observerrunner.New(st, obs).Run)
+	cancel, _ := startRunner(t, newRunner(st, obs).Run)
 	defer cancel()
 
 	st.telCh <- store.TelemetryRecord{Signal: store.SignalMetrics}
@@ -365,7 +394,7 @@ func TestRun_AddInsight_LogsAtInfo(t *testing.T) {
 }
 
 func TestRun_ReadyClosedAfterSubscribe(t *testing.T) {
-	runner := observerrunner.New(newSpyStore(), newSpyObs("o", store.TelemetryFilter{}))
+	runner := newRunner(newSpyStore(), newSpyObs("o", store.TelemetryFilter{}))
 	cancel, _ := startRunner(t, runner.Run)
 	defer cancel()
 

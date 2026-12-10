@@ -10,6 +10,7 @@ import (
 	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/framework/observer"
 	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/framework/operator"
 	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/framework/registry"
+	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/framework/secrets"
 	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/framework/store"
 )
 
@@ -17,16 +18,19 @@ import (
 
 type fakeCollector struct{ name string }
 
-func (f *fakeCollector) Name() string                                              { return f.name }
-func (f *fakeCollector) Setup(context.Context, *slog.Logger, store.CollectorStore) {}
+func (f *fakeCollector) Name() string                { return f.name }
+func (f *fakeCollector) RequiredSecretIds() []string { return nil }
+func (f *fakeCollector) Setup(context.Context, *slog.Logger, store.CollectorStore, secrets.Getter) {
+}
 
 var _ collector.Collector = (*fakeCollector)(nil)
 
 type fakeObserver struct{ name string }
 
+func (f *fakeObserver) RequiredSecretIds() []string   { return nil }
 func (f *fakeObserver) Name() string                  { return f.name }
 func (f *fakeObserver) Filter() store.TelemetryFilter { return store.TelemetryFilter{} }
-func (f *fakeObserver) Detect(context.Context, *slog.Logger, store.TelemetryRecord, store.ObserverStore) error {
+func (f *fakeObserver) Detect(context.Context, *slog.Logger, store.TelemetryRecord, store.ObserverStore, secrets.Getter) error {
 	return nil
 }
 
@@ -34,9 +38,10 @@ var _ observer.Observer = (*fakeObserver)(nil)
 
 type fakeOperator struct{ name string }
 
+func (f *fakeOperator) RequiredSecretIds() []string { return nil }
 func (f *fakeOperator) Name() string                { return f.name }
 func (f *fakeOperator) Filter() store.InsightFilter { return store.InsightFilter{} }
-func (f *fakeOperator) Execute(context.Context, *slog.Logger, store.Insight, store.OperatorStore) error {
+func (f *fakeOperator) Execute(context.Context, *slog.Logger, store.Insight, store.OperatorStore, secrets.Getter) error {
 	return nil
 }
 

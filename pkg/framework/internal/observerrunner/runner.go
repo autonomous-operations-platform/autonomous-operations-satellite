@@ -6,26 +6,32 @@ import (
 	"log/slog"
 
 	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/framework/observer"
+	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/framework/secrets"
 	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/framework/store"
 )
 
 type Runner struct {
 	observer observer.Observer
 	store    store.Store
+	secrets  secrets.Getter
 	logger   *slog.Logger
 	ready    chan struct{}
 }
 
-func New(s store.Store, obs observer.Observer) *Runner {
+func New(s store.Store, obs observer.Observer, sec secrets.Getter) *Runner {
 	if s == nil {
 		panic("observerrunner: store must not be nil")
 	}
 	if obs == nil {
 		panic("observerrunner: observer must not be nil")
 	}
+	if sec == nil {
+		panic("observerrunner: secrets must not be nil")
+	}
 	return &Runner{
 		store:    s,
 		observer: obs,
+		secrets:  sec,
 		logger:   slog.Default().With("component", "observer", "name", obs.Name()),
 		ready:    make(chan struct{}),
 	}
@@ -52,7 +58,7 @@ func (r *Runner) Run(ctx context.Context) error {
 				return nil
 			}
 			wrapped := &storeWrapper{inner: r.store, observerName: r.observer.Name(), logger: r.logger}
-			if err := r.observer.Detect(ctx, r.logger, rec, wrapped); err != nil {
+			if err := r.observer.Detect(ctx, r.logger, rec, wrapped, r.secrets); err != nil {
 				r.logger.ErrorContext(ctx, "detect error", "err", err)
 			}
 		}

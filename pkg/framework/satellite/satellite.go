@@ -10,6 +10,7 @@ import (
 	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/framework/internal/observerrunner"
 	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/framework/internal/operatorrunner"
 	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/framework/registry"
+	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/framework/secrets"
 	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/framework/store"
 )
 
@@ -23,6 +24,9 @@ var (
 type Config struct {
 	Store  store.Store
 	Logger *slog.Logger
+	// Secrets is the backend components read their declared secrets from.
+	// It MAY be nil; components that request a secret then get secrets.ErrNoSource.
+	Secrets secrets.SecretSource
 }
 
 func Run(ctx context.Context, cfg Config) error {
@@ -61,8 +65,9 @@ func Run(ctx context.Context, cfg Config) error {
 	opRunners := make([]*operatorrunner.Runner, len(operators))
 	for i, op := range operators {
 		opLog := slog.Default().With("component", "operator", "name", op.Name())
+		sscope := secretScope("operator", op, cfg.Secrets)
 		opLog.InfoContext(ctx, "starting")
-		runner := operatorrunner.New(st, op)
+		runner := operatorrunner.New(st, op, sscope)
 		opRunners[i] = runner
 		go func(r *operatorrunner.Runner, log *slog.Logger) {
 			if err := r.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
@@ -81,8 +86,9 @@ func Run(ctx context.Context, cfg Config) error {
 	obsRunners := make([]*observerrunner.Runner, len(observers))
 	for i, obs := range observers {
 		obsLog := slog.Default().With("component", "observer", "name", obs.Name())
+		sscope := secretScope("observer", obs, cfg.Secrets)
 		obsLog.InfoContext(ctx, "starting")
-		runner := observerrunner.New(st, obs)
+		runner := observerrunner.New(st, obs, sscope)
 		obsRunners[i] = runner
 		go func(r *observerrunner.Runner, log *slog.Logger) {
 			if err := r.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
@@ -101,8 +107,9 @@ func Run(ctx context.Context, cfg Config) error {
 	for _, c := range collectors {
 		clog := slog.Default().With("component", "collector", "name", c.Name())
 		cst := collectorstorewrapper.New(st, clog)
+		sscope := secretScope("collector", c, cfg.Secrets)
 		clog.InfoContext(ctx, "setting up collector")
-		c.Setup(ctx, clog, cst)
+		c.Setup(ctx, clog, cst, sscope)
 	}
 
 	satLog.InfoContext(ctx, "running",
@@ -113,6 +120,15 @@ func Run(ctx context.Context, cfg Config) error {
 	<-ctx.Done()
 	satLog.InfoContext(ctx, "shutting down")
 	return nil
+}
+
+// secretScope builds the audited, per-component secret accessor. The
+// SecretSource itself never leaves this package.
+func secretScope(kind string, c interface {
+	Name() string
+	secrets.SecretRequestor
+}, src secrets.SecretSource) *secrets.SecretScope {
+	return secrets.NewSecretScope(kind, c.Name(), c, src, slog.Default())
 }
 
 func waitReady(ctx context.Context, ch <-chan struct{}) error {

@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/framework/internal/operatorrunner"
+	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/framework/operator"
+	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/framework/secrets"
 	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/framework/store"
 	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/store/memstore"
 )
@@ -41,6 +43,19 @@ func (s *safeBuf) String() string {
 
 type executeCall struct {
 	insight store.Insight
+	secrets secrets.Getter
+}
+
+// fakeSecrets is a no-op secrets.Getter. Its distinct address lets tests check
+// that the runner forwards the exact Getter it was given.
+type fakeSecrets struct{ _ byte }
+
+func (*fakeSecrets) Get(context.Context, string) (string, error) { return "", nil }
+
+var testSecrets = &fakeSecrets{}
+
+func newRunner(s store.Store, op operator.Operator) *operatorrunner.Runner {
+	return operatorrunner.New(s, op, testSecrets)
 }
 
 type spyOperator struct {
@@ -56,13 +71,14 @@ func newSpyOp(name string, f store.InsightFilter) *spyOperator {
 	return &spyOperator{name: name, filter: f, called: make(chan executeCall, 16)}
 }
 
+func (o *spyOperator) RequiredSecretIds() []string { return nil }
 func (o *spyOperator) Name() string                { return o.name }
 func (o *spyOperator) Filter() store.InsightFilter { return o.filter }
-func (o *spyOperator) Execute(ctx context.Context, _ *slog.Logger, ins store.Insight, s store.OperatorStore) error {
+func (o *spyOperator) Execute(ctx context.Context, _ *slog.Logger, ins store.Insight, s store.OperatorStore, sec secrets.Getter) error {
 	if o.onExecute != nil {
 		o.onExecute(ctx, s)
 	}
-	o.called <- executeCall{ins}
+	o.called <- executeCall{insight: ins, secrets: sec}
 	if o.doPanic {
 		panic("test panic")
 	}
@@ -76,11 +92,12 @@ type loggingOperator struct {
 	called chan executeCall
 }
 
+func (o *loggingOperator) RequiredSecretIds() []string { return nil }
 func (o *loggingOperator) Name() string                { return o.name }
 func (o *loggingOperator) Filter() store.InsightFilter { return o.filter }
-func (o *loggingOperator) Execute(ctx context.Context, _ *slog.Logger, ins store.Insight, s store.OperatorStore) error {
+func (o *loggingOperator) Execute(ctx context.Context, _ *slog.Logger, ins store.Insight, s store.OperatorStore, sec secrets.Getter) error {
 	_, _ = s.AddActionLog(ctx, store.NewActionLog{Description: "step", State: store.ActionLogStateInfo})
-	o.called <- executeCall{ins}
+	o.called <- executeCall{insight: ins, secrets: sec}
 	return nil
 }
 
@@ -93,9 +110,10 @@ type blockingOperator struct {
 	release chan struct{}
 }
 
+func (o *blockingOperator) RequiredSecretIds() []string { return nil }
 func (o *blockingOperator) Name() string                { return o.name }
 func (o *blockingOperator) Filter() store.InsightFilter { return o.filter }
-func (o *blockingOperator) Execute(_ context.Context, _ *slog.Logger, _ store.Insight, _ store.OperatorStore) error {
+func (o *blockingOperator) Execute(_ context.Context, _ *slog.Logger, _ store.Insight, _ store.OperatorStore, _ secrets.Getter) error {
 	close(o.entered)
 	<-o.release
 	return nil
@@ -203,7 +221,7 @@ func TestNew_PanicsOnNilStore(t *testing.T) {
 			t.Error("expected panic for nil store")
 		}
 	}()
-	operatorrunner.New(nil, newSpyOp("op", store.InsightFilter{}))
+	newRunner(nil, newSpyOp("op", store.InsightFilter{}))
 }
 
 func TestNew_PanicsOnNilOperator(t *testing.T) {
@@ -212,7 +230,7 @@ func TestNew_PanicsOnNilOperator(t *testing.T) {
 			t.Error("expected panic for nil operator")
 		}
 	}()
-	operatorrunner.New(newSpyStore(), nil)
+	newRunner(newSpyStore(), nil)
 }
 
 // ---------------------------------------------------------------------------
@@ -222,7 +240,7 @@ func TestNew_PanicsOnNilOperator(t *testing.T) {
 func TestRun_SubscribeError(t *testing.T) {
 	st := newSpyStore()
 	st.subErr = store.ErrStoreClosed
-	runner := operatorrunner.New(st, newSpyOp("op", store.InsightFilter{}))
+	runner := newRunner(st, newSpyOp("op", store.InsightFilter{}))
 
 	err := runner.Run(context.Background())
 	if !errors.Is(err, store.ErrStoreClosed) {
@@ -231,7 +249,7 @@ func TestRun_SubscribeError(t *testing.T) {
 }
 
 func TestRun_CancelContext(t *testing.T) {
-	runner := operatorrunner.New(newSpyStore(), newSpyOp("op", store.InsightFilter{}))
+	runner := newRunner(newSpyStore(), newSpyOp("op", store.InsightFilter{}))
 	cancel, done := startRunner(t, runner.Run)
 	cancel()
 	if err := awaitDone(t, done); !errors.Is(err, context.Canceled) {
@@ -241,7 +259,7 @@ func TestRun_CancelContext(t *testing.T) {
 
 func TestRun_ChannelClose_ReturnsNil(t *testing.T) {
 	st := newSpyStore()
-	runner := operatorrunner.New(st, newSpyOp("op", store.InsightFilter{}))
+	runner := newRunner(st, newSpyOp("op", store.InsightFilter{}))
 	_, done := startRunner(t, runner.Run)
 	close(st.insightCh)
 	if err := awaitDone(t, done); err != nil {
@@ -256,7 +274,7 @@ func TestRun_ChannelClose_ReturnsNil(t *testing.T) {
 func TestRun_Execute_CalledWithCorrectArgs(t *testing.T) {
 	st := newSpyStore()
 	op := newSpyOp("op", store.InsightFilter{})
-	cancel, _ := startRunner(t, operatorrunner.New(st, op).Run)
+	cancel, _ := startRunner(t, newRunner(st, op).Run)
 	defer cancel()
 
 	ins := store.Insight{ID: "insight-1", Pattern: "high-error-rate", Severity: store.SeverityCritical}
@@ -266,6 +284,18 @@ func TestRun_Execute_CalledWithCorrectArgs(t *testing.T) {
 	if got.insight.ID != ins.ID || got.insight.Pattern != ins.Pattern {
 		t.Errorf("insight mismatch: got %+v, want %+v", got.insight, ins)
 	}
+	if got.secrets != secrets.Getter(testSecrets) {
+		t.Errorf("Execute got secrets %v, want the runner's Getter", got.secrets)
+	}
+}
+
+func TestNew_NilSecrets_Panics(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("expected panic for nil secrets")
+		}
+	}()
+	operatorrunner.New(newSpyStore(), newSpyOp("op", store.InsightFilter{}), nil)
 }
 
 // insightSubNotifier wraps a memstore and signals once when SubscribeInsights is
@@ -287,7 +317,7 @@ func (s *insightSubNotifier) SubscribeInsights(ctx context.Context, f store.Insi
 func TestRun_FilterRespected(t *testing.T) {
 	ns := &insightSubNotifier{Store: memstore.New(), subscribed: make(chan struct{}, 1)}
 	op := newSpyOp("op", store.InsightFilter{Patterns: []string{"target"}})
-	cancel, _ := startRunner(t, operatorrunner.New(ns, op).Run)
+	cancel, _ := startRunner(t, newRunner(ns, op).Run)
 	defer cancel()
 
 	select {
@@ -335,7 +365,7 @@ func TestRun_StartedRecordWrittenBeforeExecuteReturns(t *testing.T) {
 		entered: make(chan struct{}),
 		release: make(chan struct{}),
 	}
-	cancel, done := startRunner(t, operatorrunner.New(st, op).Run)
+	cancel, done := startRunner(t, newRunner(st, op).Run)
 
 	ins := store.Insight{ID: "i1", Pattern: "p", Severity: store.SeverityInfo}
 	st.insightCh <- ins
@@ -387,7 +417,7 @@ func TestRun_StartedRecordWrittenBeforeExecuteReturns(t *testing.T) {
 func TestRun_SuccessWritesRecordedAction(t *testing.T) {
 	st := newSpyStore()
 	op := newSpyOp("op", store.InsightFilter{})
-	cancel, done := startRunner(t, operatorrunner.New(st, op).Run)
+	cancel, done := startRunner(t, newRunner(st, op).Run)
 
 	ins := store.Insight{ID: "i1", Pattern: "p", Severity: store.SeverityInfo}
 	st.insightCh <- ins
@@ -437,7 +467,7 @@ func TestRun_FailureWritesRecordedAction(t *testing.T) {
 	st := newSpyStore()
 	op := newSpyOp("op", store.InsightFilter{})
 	op.retErr = errors.New("execution failed")
-	cancel, done := startRunner(t, operatorrunner.New(st, op).Run)
+	cancel, done := startRunner(t, newRunner(st, op).Run)
 
 	st.insightCh <- store.Insight{Pattern: "p", Severity: store.SeverityInfo}
 	awaitExecute(t, op.called)
@@ -465,7 +495,7 @@ func TestRun_PanicWritesRecordedAction(t *testing.T) {
 	st := newSpyStore()
 	op := newSpyOp("op", store.InsightFilter{})
 	op.doPanic = true
-	cancel, done := startRunner(t, operatorrunner.New(st, op).Run)
+	cancel, done := startRunner(t, newRunner(st, op).Run)
 
 	// Execute sends on op.called before panicking; the recover in handleInsight
 	// catches it and calls AddRecordedAction. Awaiting Run exit guarantees both
@@ -499,7 +529,7 @@ func TestRun_ActionLog_ExecutionIDMatchesRecordedAction(t *testing.T) {
 		filter: store.InsightFilter{},
 		called: make(chan executeCall, 16),
 	}
-	cancel, done := startRunner(t, operatorrunner.New(st, op).Run)
+	cancel, done := startRunner(t, newRunner(st, op).Run)
 
 	st.insightCh <- store.Insight{ID: "i1", Pattern: "p", Severity: store.SeverityInfo}
 	awaitExecute(t, op.called)
@@ -542,7 +572,7 @@ func TestRun_RecordedAction_TimestampsFromID(t *testing.T) {
 
 	st := newSpyStore()
 	op := newSpyOp("op", store.InsightFilter{})
-	cancel, done := startRunner(t, operatorrunner.NewWithIDGenerator(st, op, func() store.RecordID { return fixedID }).Run)
+	cancel, done := startRunner(t, operatorrunner.NewWithIDGenerator(st, op, testSecrets, func() store.RecordID { return fixedID }).Run)
 
 	st.insightCh <- store.Insight{Pattern: "p", Severity: store.SeverityInfo}
 	awaitExecute(t, op.called)
@@ -603,7 +633,7 @@ func TestRun_AddActionLog_LogsAtInfo(t *testing.T) {
 		}
 	}
 
-	cancel, _ := startRunner(t, operatorrunner.New(st, op).Run)
+	cancel, _ := startRunner(t, newRunner(st, op).Run)
 	defer cancel()
 
 	st.insightCh <- store.Insight{Pattern: "p", Severity: store.SeverityInfo}
@@ -628,7 +658,7 @@ func TestRun_RecordedAction_LogsAtInfo(t *testing.T) {
 
 	st := newSpyStore()
 	op := newSpyOp(name, store.InsightFilter{})
-	cancel, done := startRunner(t, operatorrunner.New(st, op).Run)
+	cancel, done := startRunner(t, newRunner(st, op).Run)
 
 	st.insightCh <- store.Insight{ID: "i1", Pattern: "p", Severity: store.SeverityInfo}
 	awaitExecute(t, op.called)
@@ -646,7 +676,7 @@ func TestRun_RecordedAction_LogsAtInfo(t *testing.T) {
 }
 
 func TestRun_ReadyClosedAfterSubscribe(t *testing.T) {
-	runner := operatorrunner.New(newSpyStore(), newSpyOp("op", store.InsightFilter{}))
+	runner := newRunner(newSpyStore(), newSpyOp("op", store.InsightFilter{}))
 	cancel, _ := startRunner(t, runner.Run)
 	defer cancel()
 
@@ -666,7 +696,7 @@ func TestRun_StartedRecordedActionWriteError_LogsAndContinues(t *testing.T) {
 	st := newSpyStore()
 	st.addRecordedActionErr = []error{store.ErrStoreClosed} // fail the first (started) write only
 	op := newSpyOp("op", store.InsightFilter{})
-	cancel, done := startRunner(t, operatorrunner.New(st, op).Run)
+	cancel, done := startRunner(t, newRunner(st, op).Run)
 
 	st.insightCh <- store.Insight{ID: "i1", Pattern: "p", Severity: store.SeverityInfo}
 	awaitExecute(t, op.called)
@@ -695,7 +725,7 @@ func TestRun_FinalRecordedActionWriteError_Logs(t *testing.T) {
 	st := newSpyStore()
 	st.addRecordedActionErr = []error{nil, store.ErrStoreClosed} // fail the final write only
 	op := newSpyOp("op", store.InsightFilter{})
-	cancel, done := startRunner(t, operatorrunner.New(st, op).Run)
+	cancel, done := startRunner(t, newRunner(st, op).Run)
 
 	st.insightCh <- store.Insight{ID: "i1", Pattern: "p", Severity: store.SeverityInfo}
 	awaitExecute(t, op.called)
