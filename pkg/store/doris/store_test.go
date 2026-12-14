@@ -447,8 +447,7 @@ func TestSubscribeInsights_filterBySeverity(t *testing.T) {
 func TestQueryByTime_closedStore(t *testing.T) {
 	s := newTestStore(t)
 	s.Close()
-	closedQ, _ := store.TelemetryTimeRangeQuery{Start: time.Now().Add(-time.Hour), TimeField: store.BySourceTime}.Validate()
-	_, err := s.QueryTelemetryByTime(context.Background(), closedQ)
+	_, err := s.QueryTelemetryByTime(context.Background(), store.TelemetryTimeRangeQuery{Start: time.Now().Add(-time.Hour)})
 	if !errors.Is(err, store.ErrStoreClosed) {
 		t.Fatalf("want ErrStoreClosed, got %v", err)
 	}
@@ -456,15 +455,10 @@ func TestQueryByTime_closedStore(t *testing.T) {
 
 func TestQueryByTime_emptyResult(t *testing.T) {
 	s := newTestStore(t)
-	emptyQ, err := store.TelemetryTimeRangeQuery{
-		Start:     time.Now().Add(-time.Hour),
-		End:       time.Now(),
-		TimeField: store.BySourceTime,
-	}.Validate()
-	if err != nil {
-		t.Fatal(err)
-	}
-	res, err := s.QueryTelemetryByTime(context.Background(), emptyQ)
+	res, err := s.QueryTelemetryByTime(context.Background(), store.TelemetryTimeRangeQuery{
+		Start: time.Now().Add(-time.Hour),
+		End:   time.Now(),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -476,8 +470,7 @@ func TestQueryByTime_emptyResult(t *testing.T) {
 func TestQueryFromCursor_closedStore(t *testing.T) {
 	s := newTestStore(t)
 	s.Close()
-	closedCQ, _ := store.TelemetryCursorQuery{Count: 10}.Validate()
-	_, err := s.QueryTelemetryFromCursor(context.Background(), closedCQ)
+	_, err := s.QueryTelemetryFromCursor(context.Background(), store.TelemetryCursorQuery{Count: 10})
 	if !errors.Is(err, store.ErrStoreClosed) {
 		t.Fatalf("want ErrStoreClosed, got %v", err)
 	}
@@ -485,10 +478,9 @@ func TestQueryFromCursor_closedStore(t *testing.T) {
 
 func TestQueryFromCursor_invalidCursor(t *testing.T) {
 	s := newTestStore(t)
-	invalidCQ, _ := store.TelemetryCursorQuery{
+	_, err := s.QueryTelemetryFromCursor(context.Background(), store.TelemetryCursorQuery{
 		AfterID: "not-a-uuid", Count: 10,
-	}.Validate()
-	_, err := s.QueryTelemetryFromCursor(context.Background(), invalidCQ)
+	})
 	if !errors.Is(err, store.ErrInvalidID) {
 		t.Fatalf("want ErrInvalidID, got %v", err)
 	}
@@ -496,11 +488,7 @@ func TestQueryFromCursor_invalidCursor(t *testing.T) {
 
 func TestQueryFromCursor_emptyResult(t *testing.T) {
 	s := newTestStore(t)
-	emptyCQ, err := store.TelemetryCursorQuery{Count: 10}.Validate()
-	if err != nil {
-		t.Fatal(err)
-	}
-	res, err := s.QueryTelemetryFromCursor(context.Background(), emptyCQ)
+	res, err := s.QueryTelemetryFromCursor(context.Background(), store.TelemetryCursorQuery{Count: 10})
 	if err != nil {
 		t.Fatal(err)
 	}

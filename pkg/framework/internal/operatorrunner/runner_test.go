@@ -149,12 +149,12 @@ func (s *spyStore) AddActionLog(_ context.Context, al store.ActionLog) error {
 	s.actionLogs = append(s.actionLogs, al)
 	return nil
 }
-func (s *spyStore) QueryTelemetryByTime(_ context.Context, q store.ValidatedTelemetryTimeRangeQuery) (store.QueryResult[store.TelemetryRecord], error) {
-	s.gotTimeQuery = q.Inner()
+func (s *spyStore) QueryTelemetryByTime(_ context.Context, q store.TelemetryTimeRangeQuery) (store.QueryResult[store.TelemetryRecord], error) {
+	s.gotTimeQuery = q
 	return s.queryResult, s.queryErr
 }
-func (s *spyStore) QueryTelemetryFromCursor(_ context.Context, q store.ValidatedTelemetryCursorQuery) (store.QueryResult[store.TelemetryRecord], error) {
-	s.gotCursorQuery = q.Inner()
+func (s *spyStore) QueryTelemetryFromCursor(_ context.Context, q store.TelemetryCursorQuery) (store.QueryResult[store.TelemetryRecord], error) {
+	s.gotCursorQuery = q
 	return s.queryResult, s.queryErr
 }
 func (s *spyStore) Close() {}
@@ -714,10 +714,7 @@ func TestRun_FinalRecordedActionWriteError_Logs(t *testing.T) {
 
 func TestStoreWrapper_QueryTelemetryByTime_ForwardsToInner(t *testing.T) {
 	want := store.QueryResult[store.TelemetryRecord]{Records: []store.TelemetryRecord{{ID: "r1"}}}
-	q, err := store.TelemetryTimeRangeQuery{Start: time.UnixMilli(1), End: time.UnixMilli(2), TimeField: store.ByReceivedAt}.Validate()
-	if err != nil {
-		t.Fatalf("unexpected validation error: %v", err)
-	}
+	q := store.TelemetryTimeRangeQuery{Start: time.UnixMilli(1), End: time.UnixMilli(2), TimeField: store.ByReceivedAt}
 
 	t.Run("success", func(t *testing.T) {
 		spy := newSpyStore()
@@ -728,9 +725,8 @@ func TestStoreWrapper_QueryTelemetryByTime_ForwardsToInner(t *testing.T) {
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		inner := q.Inner()
-		if !spy.gotTimeQuery.Start.Equal(inner.Start) || !spy.gotTimeQuery.End.Equal(inner.End) {
-			t.Errorf("inner got query %+v, want %+v", spy.gotTimeQuery, inner)
+		if !spy.gotTimeQuery.Start.Equal(q.Start) || !spy.gotTimeQuery.End.Equal(q.End) {
+			t.Errorf("inner got query %+v, want %+v", spy.gotTimeQuery, q)
 		}
 		if len(got.Records) != 1 || got.Records[0].ID != "r1" {
 			t.Errorf("result not forwarded unchanged: got %+v", got)
@@ -746,14 +742,22 @@ func TestStoreWrapper_QueryTelemetryByTime_ForwardsToInner(t *testing.T) {
 			t.Errorf("want ErrStoreClosed, got %v", err)
 		}
 	})
+
+	t.Run("invalid", func(t *testing.T) {
+		spy := newSpyStore()
+		spy.queryErr = store.ErrStoreClosed
+		w := operatorrunner.NewStoreWrapper(spy)
+		qq := store.TelemetryTimeRangeQuery{Start: time.UnixMilli(1), End: time.UnixMilli(2)}
+
+		if _, err := w.QueryTelemetryByTime(context.Background(), qq); !strings.HasPrefix(err.Error(), "TelemetryTimeRangeQuery: unknown TimeField") {
+			t.Errorf("want TelemetryTimeRangeQuery: unknown Timefield, got %v", err)
+		}
+	})
 }
 
 func TestStoreWrapper_QueryTelemetryFromCursor_ForwardsToInner(t *testing.T) {
 	want := store.QueryResult[store.TelemetryRecord]{Records: []store.TelemetryRecord{{ID: "r2"}}}
-	q, err := store.TelemetryCursorQuery{AfterID: "cursor-1", Count: 5}.Validate()
-	if err != nil {
-		t.Fatalf("unexpected validation error: %v", err)
-	}
+	q := store.TelemetryCursorQuery{AfterID: "cursor-1", Count: 5}
 
 	t.Run("success", func(t *testing.T) {
 		spy := newSpyStore()
@@ -764,9 +768,8 @@ func TestStoreWrapper_QueryTelemetryFromCursor_ForwardsToInner(t *testing.T) {
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		inner := q.Inner()
-		if spy.gotCursorQuery.AfterID != inner.AfterID || spy.gotCursorQuery.Count != inner.Count {
-			t.Errorf("inner got query %+v, want %+v", spy.gotCursorQuery, inner)
+		if spy.gotCursorQuery.AfterID != q.AfterID || spy.gotCursorQuery.Count != q.Count {
+			t.Errorf("inner got query %+v, want %+v", spy.gotCursorQuery, q)
 		}
 		if len(got.Records) != 1 || got.Records[0].ID != "r2" {
 			t.Errorf("result not forwarded unchanged: got %+v", got)
@@ -780,6 +783,17 @@ func TestStoreWrapper_QueryTelemetryFromCursor_ForwardsToInner(t *testing.T) {
 
 		if _, err := w.QueryTelemetryFromCursor(context.Background(), q); !errors.Is(err, store.ErrStoreClosed) {
 			t.Errorf("want ErrStoreClosed, got %v", err)
+		}
+	})
+
+	t.Run("invalid", func(t *testing.T) {
+		spy := newSpyStore()
+		spy.queryErr = store.ErrStoreClosed
+		w := operatorrunner.NewStoreWrapper(spy)
+		qq := store.TelemetryCursorQuery{AfterID: "cursor-1", Count: 0}
+
+		if _, err := w.QueryTelemetryFromCursor(context.Background(), qq); !strings.HasPrefix(err.Error(), "TelemetryCursorQuery: Count must be > 0") {
+			t.Errorf("want TelemetryCursorQuery: Count must be > 0, got %v", err)
 		}
 	})
 }

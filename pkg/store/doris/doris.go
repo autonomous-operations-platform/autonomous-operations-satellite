@@ -261,7 +261,7 @@ func (s *DorisStore) SubscribeTelemetry(ctx context.Context, filter store.Teleme
 	return sub.sc.C(), nil
 }
 
-func (s *DorisStore) QueryTelemetryByTime(ctx context.Context, q store.ValidatedTelemetryTimeRangeQuery) (store.QueryResult[store.TelemetryRecord], error) {
+func (s *DorisStore) QueryTelemetryByTime(ctx context.Context, q store.TelemetryTimeRangeQuery) (store.QueryResult[store.TelemetryRecord], error) {
 	s.mu.RLock()
 	closed := s.closed
 	s.mu.RUnlock()
@@ -269,23 +269,22 @@ func (s *DorisStore) QueryTelemetryByTime(ctx context.Context, q store.Validated
 		return store.QueryResult[store.TelemetryRecord]{}, store.ErrStoreClosed
 	}
 
-	inner := q.Inner()
 	timeCol := "source_time"
-	if inner.TimeField == store.ByReceivedAt {
+	if q.TimeField == store.ByReceivedAt {
 		timeCol = "received_at"
 	}
 
 	qry := "SELECT id, signal, payload, attributes, received_at, source_time FROM telemetry WHERE 1=1"
 	args := []any{}
-	if !inner.Start.IsZero() {
+	if !q.Start.IsZero() {
 		qry += " AND " + timeCol + " >= ?"
-		args = append(args, timeArg(inner.Start))
+		args = append(args, timeArg(q.Start))
 	}
-	if !inner.End.IsZero() {
+	if !q.End.IsZero() {
 		qry += " AND " + timeCol + " < ?"
-		args = append(args, timeArg(inner.End))
+		args = append(args, timeArg(q.End))
 	}
-	if conds, cargs := attrConds(inner.Attributes); len(conds) > 0 {
+	if conds, cargs := attrConds(q.Attributes); len(conds) > 0 {
 		// Attribute keys are identifiers and cannot be bound as SQL parameters; they
 		// are constrained to [A-Za-z0-9_.:/-] by attrKeyRE above, which excludes every
 		// character needed to break out of the attributes['...'] literal.
@@ -307,7 +306,7 @@ func (s *DorisStore) QueryTelemetryByTime(ctx context.Context, q store.Validated
 		if err != nil {
 			return store.QueryResult[store.TelemetryRecord]{}, err
 		}
-		if attrsMatch(rec.Attributes, inner.Attributes) {
+		if attrsMatch(rec.Attributes, q.Attributes) {
 			records = append(records, rec)
 		}
 	}
@@ -317,9 +316,8 @@ func (s *DorisStore) QueryTelemetryByTime(ctx context.Context, q store.Validated
 	return store.QueryResult[store.TelemetryRecord]{Records: records}, nil
 }
 
-func (s *DorisStore) QueryTelemetryFromCursor(ctx context.Context, q store.ValidatedTelemetryCursorQuery) (store.QueryResult[store.TelemetryRecord], error) {
-	inner := q.Inner()
-	if inner.AfterID != "" && !uuidv7.IsValid(string(inner.AfterID)) {
+func (s *DorisStore) QueryTelemetryFromCursor(ctx context.Context, q store.TelemetryCursorQuery) (store.QueryResult[store.TelemetryRecord], error) {
+	if q.AfterID != "" && !uuidv7.IsValid(string(q.AfterID)) {
 		return store.QueryResult[store.TelemetryRecord]{}, store.ErrInvalidID
 	}
 
@@ -333,11 +331,11 @@ func (s *DorisStore) QueryTelemetryFromCursor(ctx context.Context, q store.Valid
 	qry := "SELECT id, signal, payload, attributes, received_at, source_time FROM telemetry"
 	var conds []string
 	args := []any{}
-	if inner.AfterID != "" {
+	if q.AfterID != "" {
 		conds = append(conds, "id > ?")
-		args = append(args, string(inner.AfterID))
+		args = append(args, string(q.AfterID))
 	}
-	if ac, cargs := attrConds(inner.Attributes); len(ac) > 0 {
+	if ac, cargs := attrConds(q.Attributes); len(ac) > 0 {
 		conds = append(conds, ac...)
 		args = append(args, cargs...)
 	}
@@ -349,7 +347,7 @@ func (s *DorisStore) QueryTelemetryFromCursor(ctx context.Context, q store.Valid
 		qry += " WHERE " + strings.Join(conds, " AND ")
 	}
 	qry += " ORDER BY id ASC LIMIT ?"
-	args = append(args, inner.Count+1)
+	args = append(args, q.Count+1)
 
 	rows, err := s.db.QueryContext(ctx, qry, args...)
 	if err != nil {
@@ -363,7 +361,7 @@ func (s *DorisStore) QueryTelemetryFromCursor(ctx context.Context, q store.Valid
 		if err != nil {
 			return store.QueryResult[store.TelemetryRecord]{}, err
 		}
-		if attrsMatch(rec.Attributes, inner.Attributes) {
+		if attrsMatch(rec.Attributes, q.Attributes) {
 			matched = append(matched, rec)
 		}
 	}
@@ -371,9 +369,9 @@ func (s *DorisStore) QueryTelemetryFromCursor(ctx context.Context, q store.Valid
 		return store.QueryResult[store.TelemetryRecord]{}, fmt.Errorf("doris QueryTelemetryFromCursor rows: %w", err)
 	}
 
-	hasMore := len(matched) > inner.Count
+	hasMore := len(matched) > q.Count
 	if hasMore {
-		matched = matched[:inner.Count]
+		matched = matched[:q.Count]
 	}
 	var nextCursor store.RecordID
 	if hasMore && len(matched) > 0 {

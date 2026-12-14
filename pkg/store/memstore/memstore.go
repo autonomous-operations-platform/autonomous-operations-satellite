@@ -196,8 +196,7 @@ func (s *Store) AddRecordedAction(ctx context.Context, action store.RecordedActi
 // Queries
 // ---------------------------------------------------------------------------
 
-func (s *Store) QueryTelemetryByTime(ctx context.Context, q store.ValidatedTelemetryTimeRangeQuery) (store.QueryResult[store.TelemetryRecord], error) {
-	inner := q.Inner()
+func (s *Store) QueryTelemetryByTime(ctx context.Context, q store.TelemetryTimeRangeQuery) (store.QueryResult[store.TelemetryRecord], error) {
 	s.mu.Lock()
 	snap := s.telemetry[:]
 	s.mu.Unlock()
@@ -205,16 +204,16 @@ func (s *Store) QueryTelemetryByTime(ctx context.Context, q store.ValidatedTelem
 	var out []store.TelemetryRecord
 	for _, r := range snap {
 		t := r.SourceTime
-		if inner.TimeField == store.ByReceivedAt {
+		if q.TimeField == store.ByReceivedAt {
 			t = r.ReceivedAt
 		}
-		if !inner.Start.IsZero() && t.Before(inner.Start) {
+		if !q.Start.IsZero() && t.Before(q.Start) {
 			continue
 		}
-		if !inner.End.IsZero() && t.After(inner.End) {
+		if !q.End.IsZero() && t.After(q.End) {
 			continue
 		}
-		if !matchAttrs(r.Attributes, inner.Attributes) {
+		if !matchAttrs(r.Attributes, q.Attributes) {
 			continue
 		}
 		out = append(out, r)
@@ -222,28 +221,27 @@ func (s *Store) QueryTelemetryByTime(ctx context.Context, q store.ValidatedTelem
 	return store.QueryResult[store.TelemetryRecord]{Records: out}, nil
 }
 
-func (s *Store) QueryTelemetryFromCursor(ctx context.Context, q store.ValidatedTelemetryCursorQuery) (store.QueryResult[store.TelemetryRecord], error) {
-	inner := q.Inner()
+func (s *Store) QueryTelemetryFromCursor(ctx context.Context, q store.TelemetryCursorQuery) (store.QueryResult[store.TelemetryRecord], error) {
 	s.mu.Lock()
 	snap := s.telemetry[:]
 	s.mu.Unlock()
 
 	var out []store.TelemetryRecord
 	for _, r := range snap {
-		if inner.AfterID != "" && r.ID <= inner.AfterID {
+		if q.AfterID != "" && r.ID <= q.AfterID {
 			continue
 		}
-		if !matchAttrs(r.Attributes, inner.Attributes) {
+		if !matchAttrs(r.Attributes, q.Attributes) {
 			continue
 		}
 		out = append(out, r)
-		if len(out) == inner.Count {
+		if len(out) == q.Count {
 			break
 		}
 	}
 
 	var next store.RecordID
-	if len(out) == inner.Count {
+	if len(out) == q.Count {
 		next = out[len(out)-1].ID
 	}
 	return store.QueryResult[store.TelemetryRecord]{Records: out, NextCursor: next}, nil
