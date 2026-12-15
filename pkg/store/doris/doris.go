@@ -297,7 +297,7 @@ func (s *DorisStore) QueryTelemetryByTime(ctx context.Context, q store.Telemetry
 		qry += " AND " + strings.Join(conds, " AND ")
 		args = append(args, cargs...)
 	}
-	//nolint:gosec
+	//nolint:gosec // timeCol is validated and not user-provided input
 	qry += " ORDER BY " + timeCol + " ASC"
 
 	rows, err := s.db.QueryContext(ctx, qry, args...)
