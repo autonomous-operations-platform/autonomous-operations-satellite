@@ -292,7 +292,7 @@ func TestQueryByTime_queryError(t *testing.T) {
 		db:          db,
 		log:         slog.Default(),
 	}
-	_, err := s.QueryTelemetryByTime(context.Background(), store.TelemetryTimeRangeQuery{Start: time.Now()})
+	_, err := s.QueryTelemetryByTime(context.Background(), store.TelemetryTimeRangeQuery{Start: time.Now(), TimeField: store.ByReceivedAt})
 	if err == nil {
 		t.Fatal("expected query error")
 	}
@@ -515,7 +515,8 @@ func newRowsIterErrStore(t *testing.T) *DorisStore {
 func TestQueryByTime_rowsIteratorError(t *testing.T) {
 	s := newRowsIterErrStore(t)
 	_, err := s.QueryTelemetryByTime(context.Background(), store.TelemetryTimeRangeQuery{
-		Start: time.Now().Add(-time.Hour),
+		Start:     time.Now().Add(-time.Hour),
+		TimeField: store.ByReceivedAt,
 	})
 	if err == nil {
 		t.Fatal("expected rows iterator error")
@@ -578,7 +579,8 @@ func TestQueryByTime_scanError(t *testing.T) {
 		db:          db,
 	}
 	_, err := s.QueryTelemetryByTime(context.Background(), store.TelemetryTimeRangeQuery{
-		Start: time.Now().Add(-time.Hour),
+		Start:     time.Now().Add(-time.Hour),
+		TimeField: store.ByReceivedAt,
 	})
 	if err == nil {
 		t.Fatal("expected scan error")
