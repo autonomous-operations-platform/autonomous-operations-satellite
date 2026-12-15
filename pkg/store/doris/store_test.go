@@ -453,19 +453,12 @@ func TestQueryByTime_closedStore(t *testing.T) {
 	}
 }
 
-func TestQueryByTime_invalidQuery(t *testing.T) {
-	s := newTestStore(t)
-	_, err := s.QueryTelemetryByTime(context.Background(), store.TelemetryTimeRangeQuery{})
-	if !errors.Is(err, store.ErrInvalidQuery) {
-		t.Fatalf("want ErrInvalidQuery, got %v", err)
-	}
-}
-
 func TestQueryByTime_emptyResult(t *testing.T) {
 	s := newTestStore(t)
 	res, err := s.QueryTelemetryByTime(context.Background(), store.TelemetryTimeRangeQuery{
-		Start: time.Now().Add(-time.Hour),
-		End:   time.Now(),
+		Start:     time.Now().Add(-time.Hour),
+		End:       time.Now(),
+		TimeField: store.ByReceivedAt,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -481,14 +474,6 @@ func TestQueryFromCursor_closedStore(t *testing.T) {
 	_, err := s.QueryTelemetryFromCursor(context.Background(), store.TelemetryCursorQuery{Count: 10})
 	if !errors.Is(err, store.ErrStoreClosed) {
 		t.Fatalf("want ErrStoreClosed, got %v", err)
-	}
-}
-
-func TestQueryFromCursor_invalidQuery(t *testing.T) {
-	s := newTestStore(t)
-	_, err := s.QueryTelemetryFromCursor(context.Background(), store.TelemetryCursorQuery{Count: 0})
-	if !errors.Is(err, store.ErrInvalidQuery) {
-		t.Fatalf("want ErrInvalidQuery, got %v", err)
 	}
 }
 

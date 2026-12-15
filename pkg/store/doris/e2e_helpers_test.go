@@ -79,12 +79,14 @@ func openVerifyDB(t *testing.T) *sql.DB {
 }
 
 func newTelemetryRecord() store.TelemetryRecord {
+	now := time.Now().UTC()
 	return store.TelemetryRecord{
 		ID:         store.RecordID(uuidv7.Generate()),
 		Signal:     "e2e.test",
 		Payload:    []byte(`{"value":1}`),
 		Attributes: map[string]string{"env": "test"},
-		ReceivedAt: time.Now().UTC(),
+		ReceivedAt: now,
+		SourceTime: now.Add(-30 * time.Second),
 	}
 }
 
