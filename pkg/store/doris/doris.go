@@ -269,9 +269,15 @@ func (s *DorisStore) QueryTelemetryByTime(ctx context.Context, q store.Telemetry
 		return store.QueryResult[store.TelemetryRecord]{}, store.ErrStoreClosed
 	}
 
-	timeCol := "source_time"
-	if q.TimeField == store.ByReceivedAt {
+	var timeCol string
+
+	switch q.TimeField {
+	case store.ByReceivedAt:
 		timeCol = "received_at"
+	case store.BySourceTime:
+		timeCol = "source_time"
+	default:
+		return store.QueryResult[store.TelemetryRecord]{}, fmt.Errorf("TelemetryTimeRangeQuery: unknown TimeField %q", q.TimeField)
 	}
 
 	qry := "SELECT id, signal, payload, attributes, received_at, source_time FROM telemetry WHERE 1=1"

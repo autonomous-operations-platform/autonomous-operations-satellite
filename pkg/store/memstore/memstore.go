@@ -2,7 +2,9 @@ package memstore
 
 import (
 	"context"
+	"fmt"
 	"sync"
+	"time"
 
 	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/framework/store"
 )
@@ -203,10 +205,17 @@ func (s *Store) QueryTelemetryByTime(ctx context.Context, q store.TelemetryTimeR
 
 	var out []store.TelemetryRecord
 	for _, r := range snap {
-		t := r.SourceTime
-		if q.TimeField == store.ByReceivedAt {
+		var t time.Time
+
+		switch q.TimeField {
+		case store.ByReceivedAt:
 			t = r.ReceivedAt
+		case store.BySourceTime:
+			t = r.SourceTime
+		default:
+			return store.QueryResult[store.TelemetryRecord]{}, fmt.Errorf("TelemetryTimeRangeQuery: unknown TimeField %q", q.TimeField)
 		}
+
 		if !q.Start.IsZero() && t.Before(q.Start) {
 			continue
 		}

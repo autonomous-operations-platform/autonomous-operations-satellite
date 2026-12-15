@@ -160,8 +160,9 @@ func TestQueryByTime_returnsRows(t *testing.T) {
 	})
 
 	res, err := s.QueryTelemetryByTime(context.Background(), store.TelemetryTimeRangeQuery{
-		Start: time.Now().Add(-time.Hour),
-		End:   time.Now().Add(time.Hour),
+		Start:     time.Now().Add(-time.Hour),
+		End:       time.Now().Add(time.Hour),
+		TimeField: store.BySourceTime,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -188,6 +189,7 @@ func TestQueryByTime_attributeFilter(t *testing.T) {
 	res, err := s.QueryTelemetryByTime(context.Background(), store.TelemetryTimeRangeQuery{
 		Start:      time.Now().Add(-time.Hour),
 		Attributes: map[string]string{"service.name": "nginx"},
+		TimeField:  store.BySourceTime,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -200,11 +202,12 @@ func TestQueryByTime_attributeFilter(t *testing.T) {
 	}
 }
 
-func TestQueryByTime_defaultFiltersBySourceTime(t *testing.T) {
+func TestQueryByTime_canFilterBySourceTime(t *testing.T) {
 	s := newRowStore(t, nil)
 	_, err := s.QueryTelemetryByTime(context.Background(), store.TelemetryTimeRangeQuery{
-		Start: time.Now().Add(-time.Hour),
-		End:   time.Now().Add(time.Hour),
+		Start:     time.Now().Add(-time.Hour),
+		End:       time.Now().Add(time.Hour),
+		TimeField: store.BySourceTime,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -225,7 +228,21 @@ func TestQueryByTime_defaultFiltersBySourceTime(t *testing.T) {
 	}
 }
 
-func TestQueryByTime_optionallayFiltersByReceivedAt(t *testing.T) {
+func TestQueryByTime_failsOnMissingTimeField(t *testing.T) {
+	s := newRowStore(t, nil)
+	_, err := s.QueryTelemetryByTime(context.Background(), store.TelemetryTimeRangeQuery{
+		Start: time.Now().Add(-time.Hour),
+	})
+	if err == nil {
+		t.Fatal(err)
+	}
+
+	if !strings.Contains(err.Error(), "TelemetryTimeRangeQuery: unknown TimeField") {
+		t.Fatalf("expected 'TelemetryTimeRangeQuery: unknown TimeField': %s", err.Error())
+	}
+}
+
+func TestQueryByTime_canFilterByReceivedAt(t *testing.T) {
 	s := newRowStore(t, nil)
 	_, err := s.QueryTelemetryByTime(context.Background(), store.TelemetryTimeRangeQuery{
 		Start:     time.Now().Add(-time.Hour),
@@ -247,7 +264,8 @@ func TestQueryByTime_optionallayFiltersByReceivedAt(t *testing.T) {
 func TestQueryByTime_startOnly(t *testing.T) {
 	s := newRowStore(t, nil)
 	_, err := s.QueryTelemetryByTime(context.Background(), store.TelemetryTimeRangeQuery{
-		Start: time.Now().Add(-time.Hour),
+		Start:     time.Now().Add(-time.Hour),
+		TimeField: store.BySourceTime,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -257,7 +275,8 @@ func TestQueryByTime_startOnly(t *testing.T) {
 func TestQueryByTime_endOnly(t *testing.T) {
 	s := newRowStore(t, nil)
 	_, err := s.QueryTelemetryByTime(context.Background(), store.TelemetryTimeRangeQuery{
-		End: time.Now(),
+		End:       time.Now(),
+		TimeField: store.BySourceTime,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -383,7 +402,8 @@ func TestQueryByTime_malformedAttributes(t *testing.T) {
 	})
 
 	res, err := s.QueryTelemetryByTime(context.Background(), store.TelemetryTimeRangeQuery{
-		Start: time.Now().Add(-time.Hour),
+		Start:     time.Now().Add(-time.Hour),
+		TimeField: store.BySourceTime,
 	})
 	if err != nil {
 		t.Fatal(err)

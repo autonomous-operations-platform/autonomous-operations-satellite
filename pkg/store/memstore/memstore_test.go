@@ -3,6 +3,7 @@ package memstore_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -162,6 +163,30 @@ func TestQueryTelemetryByTime_ByTimeField(t *testing.T) {
 	}
 	if len(res.Records) != 0 {
 		t.Fatalf("ByReceivedAt: source-time window must not match received_at, got %d", len(res.Records))
+	}
+}
+
+func TestQueryByTime_failsOnMissingTimeField(t *testing.T) {
+	s := memstore.New()
+	base := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+
+	rec := store.TelemetryRecord{
+		ID:         store.NewID(),
+		Signal:     store.SignalMetrics,
+		ReceivedAt: base.Add(10 * time.Hour),
+		SourceTime: base,
+	}
+
+	s.AddTelemetry(context.Background(), []store.TelemetryRecord{rec})
+	_, err := s.QueryTelemetryByTime(context.Background(), store.TelemetryTimeRangeQuery{
+		Start: time.Now().Add(-time.Hour),
+	})
+	if err == nil {
+		t.Fatal(err)
+	}
+
+	if !strings.Contains(err.Error(), "TelemetryTimeRangeQuery: unknown TimeField") {
+		t.Fatalf("expected 'TelemetryTimeRangeQuery: unknown TimeField': %s", err.Error())
 	}
 }
 

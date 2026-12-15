@@ -456,8 +456,9 @@ func TestQueryByTime_closedStore(t *testing.T) {
 func TestQueryByTime_emptyResult(t *testing.T) {
 	s := newTestStore(t)
 	res, err := s.QueryTelemetryByTime(context.Background(), store.TelemetryTimeRangeQuery{
-		Start: time.Now().Add(-time.Hour),
-		End:   time.Now(),
+		Start:     time.Now().Add(-time.Hour),
+		End:       time.Now(),
+		TimeField: store.ByReceivedAt,
 	})
 	if err != nil {
 		t.Fatal(err)
