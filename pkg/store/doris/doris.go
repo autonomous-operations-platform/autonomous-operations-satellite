@@ -294,10 +294,10 @@ func (s *DorisStore) QueryTelemetryByTime(ctx context.Context, q store.Telemetry
 		// Attribute keys are identifiers and cannot be bound as SQL parameters; they
 		// are constrained to [A-Za-z0-9_.:/-] by attrKeyRE above, which excludes every
 		// character needed to break out of the attributes['...'] literal.
-		//nolint:gosec // key is allowlist-validated
 		qry += " AND " + strings.Join(conds, " AND ")
 		args = append(args, cargs...)
 	}
+	//nolint:gosec
 	qry += " ORDER BY " + timeCol + " ASC"
 
 	rows, err := s.db.QueryContext(ctx, qry, args...)

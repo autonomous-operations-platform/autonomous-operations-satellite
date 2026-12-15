@@ -177,7 +177,7 @@ func TestQueryByTime_failsOnMissingTimeField(t *testing.T) {
 		SourceTime: base,
 	}
 
-	s.AddTelemetry(context.Background(), []store.TelemetryRecord{rec})
+	_ = s.AddTelemetry(context.Background(), []store.TelemetryRecord{rec})
 	_, err := s.QueryTelemetryByTime(context.Background(), store.TelemetryTimeRangeQuery{
 		Start: time.Now().Add(-time.Hour),
 	})
