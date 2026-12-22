@@ -2,7 +2,9 @@ package memstore
 
 import (
 	"context"
+	"fmt"
 	"sync"
+	"time"
 
 	"github.com/autonomous-operations-platform/autonomous-operations-satellite/pkg/framework/store"
 )
@@ -197,19 +199,27 @@ func (s *Store) AddRecordedAction(ctx context.Context, action store.RecordedActi
 // ---------------------------------------------------------------------------
 
 func (s *Store) QueryTelemetryByTime(ctx context.Context, q store.TelemetryTimeRangeQuery) (store.QueryResult[store.TelemetryRecord], error) {
-	if err := q.Validate(); err != nil {
-		return store.QueryResult[store.TelemetryRecord]{}, err
-	}
 	s.mu.Lock()
 	snap := s.telemetry[:]
 	s.mu.Unlock()
 
 	var out []store.TelemetryRecord
 	for _, r := range snap {
-		if !q.Start.IsZero() && r.ReceivedAt.Before(q.Start) {
+		var t time.Time
+
+		switch q.TimeField {
+		case store.ByReceivedAt:
+			t = r.ReceivedAt
+		case store.BySourceTime:
+			t = r.SourceTime
+		default:
+			return store.QueryResult[store.TelemetryRecord]{}, fmt.Errorf("TelemetryTimeRangeQuery: unknown TimeField %q", q.TimeField)
+		}
+
+		if !q.Start.IsZero() && t.Before(q.Start) {
 			continue
 		}
-		if !q.End.IsZero() && r.ReceivedAt.After(q.End) {
+		if !q.End.IsZero() && t.After(q.End) {
 			continue
 		}
 		if !matchAttrs(r.Attributes, q.Attributes) {
@@ -221,20 +231,13 @@ func (s *Store) QueryTelemetryByTime(ctx context.Context, q store.TelemetryTimeR
 }
 
 func (s *Store) QueryTelemetryFromCursor(ctx context.Context, q store.TelemetryCursorQuery) (store.QueryResult[store.TelemetryRecord], error) {
-	if err := q.Validate(); err != nil {
-		return store.QueryResult[store.TelemetryRecord]{}, err
-	}
 	s.mu.Lock()
 	snap := s.telemetry[:]
 	s.mu.Unlock()
 
 	var out []store.TelemetryRecord
-	past := q.AfterID == ""
 	for _, r := range snap {
-		if !past {
-			if r.ID == q.AfterID {
-				past = true
-			}
+		if q.AfterID != "" && r.ID <= q.AfterID {
 			continue
 		}
 		if !matchAttrs(r.Attributes, q.Attributes) {
