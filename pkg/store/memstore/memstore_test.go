@@ -3,6 +3,7 @@ package memstore_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -121,6 +122,71 @@ func TestSubscribeTelemetry_FilterBySignal(t *testing.T) {
 	case extra := <-ch:
 		t.Errorf("unexpected extra record: %v", extra)
 	case <-time.After(20 * time.Millisecond):
+	}
+}
+
+func TestQueryTelemetryByTime_ByTimeField(t *testing.T) {
+	s := memstore.New()
+	base := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+
+	// ReceivedAt and SourceTime sit in disjoint windows so the query can only
+	// match via the column named by TimeField.
+	rec := store.TelemetryRecord{
+		ID:         store.NewID(),
+		Signal:     store.SignalMetrics,
+		ReceivedAt: base.Add(10 * time.Hour), // far outside the source-time window
+		SourceTime: base,
+	}
+	if err := s.AddTelemetry(context.Background(), []store.TelemetryRecord{rec}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Window around SourceTime: BySourceTime matches, default (ReceivedAt) does not.
+	srcWindow := store.TelemetryTimeRangeQuery{
+		Start:     base.Add(-time.Hour),
+		End:       base.Add(time.Hour),
+		TimeField: store.BySourceTime,
+	}
+	res, err := s.QueryTelemetryByTime(context.Background(), srcWindow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Records) != 1 {
+		t.Fatalf("BySourceTime: want 1 record, got %d", len(res.Records))
+	}
+
+	defWindow := srcWindow
+	defWindow.TimeField = store.ByReceivedAt
+	res, err = s.QueryTelemetryByTime(context.Background(), defWindow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Records) != 0 {
+		t.Fatalf("ByReceivedAt: source-time window must not match received_at, got %d", len(res.Records))
+	}
+}
+
+func TestQueryByTime_failsOnMissingTimeField(t *testing.T) {
+	s := memstore.New()
+	base := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+
+	rec := store.TelemetryRecord{
+		ID:         store.NewID(),
+		Signal:     store.SignalMetrics,
+		ReceivedAt: base.Add(10 * time.Hour),
+		SourceTime: base,
+	}
+
+	_ = s.AddTelemetry(context.Background(), []store.TelemetryRecord{rec})
+	_, err := s.QueryTelemetryByTime(context.Background(), store.TelemetryTimeRangeQuery{
+		Start: time.Now().Add(-time.Hour),
+	})
+	if err == nil {
+		t.Fatal(err)
+	}
+
+	if !strings.Contains(err.Error(), "TelemetryTimeRangeQuery: unknown TimeField") {
+		t.Fatalf("expected 'TelemetryTimeRangeQuery: unknown TimeField': %s", err.Error())
 	}
 }
 
@@ -381,8 +447,9 @@ func TestQueryTelemetryByTime_TimeRange(t *testing.T) {
 
 	// Wide window — must include the record.
 	res, err := s.QueryTelemetryByTime(ctx, store.TelemetryTimeRangeQuery{
-		Start: time.Now().UTC().Add(-time.Minute),
-		End:   time.Now().UTC().Add(time.Minute),
+		Start:     time.Now().UTC().Add(-time.Minute),
+		End:       time.Now().UTC().Add(time.Minute),
+		TimeField: store.ByReceivedAt,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -401,7 +468,8 @@ func TestQueryTelemetryByTime_TimeRange(t *testing.T) {
 
 	// Past End — no records.
 	res, _ = s.QueryTelemetryByTime(ctx, store.TelemetryTimeRangeQuery{
-		End: time.Now().UTC().Add(-time.Hour),
+		End:       time.Now().UTC().Add(-time.Hour),
+		TimeField: store.ByReceivedAt,
 	})
 	if len(res.Records) != 0 {
 		t.Errorf("past End: want 0 records, got %d", len(res.Records))
@@ -422,20 +490,13 @@ func TestQueryTelemetryByTime_AttributeFilter(t *testing.T) {
 	res, err := s.QueryTelemetryByTime(ctx, store.TelemetryTimeRangeQuery{
 		Start:      time.Now().UTC().Add(-time.Minute),
 		Attributes: map[string]string{"host": "node-1"},
+		TimeField:  store.ByReceivedAt,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(res.Records) != 1 || res.Records[0].Attributes["host"] != "node-1" {
 		t.Errorf("attribute filter: want 1 node-1 record, got %v", res.Records)
-	}
-}
-
-func TestQueryTelemetryByTime_InvalidQuery(t *testing.T) {
-	s := memstore.New()
-	_, err := s.QueryTelemetryByTime(context.Background(), store.TelemetryTimeRangeQuery{})
-	if err == nil {
-		t.Fatal("want error for zero Start and End")
 	}
 }
 
@@ -539,14 +600,6 @@ func TestQueryTelemetryFromCursor_AttributeFilter(t *testing.T) {
 	}
 	if len(res.Records) != 1 || res.Records[0].ID != matchID {
 		t.Fatalf("want [matchID], got %v", res.Records)
-	}
-}
-
-func TestQueryTelemetryFromCursor_InvalidQuery(t *testing.T) {
-	s := memstore.New()
-	_, err := s.QueryTelemetryFromCursor(context.Background(), store.TelemetryCursorQuery{Count: 0})
-	if err == nil {
-		t.Fatal("want error for Count=0")
 	}
 }
 

@@ -5,10 +5,21 @@ import (
 	"time"
 )
 
+// TelemetryTimeField selects which timestamp column a time-range query filters and orders by
+type TelemetryTimeField string
+
+const (
+	// ByReceivedAt filters by when the framework ingested the record.
+	ByReceivedAt TelemetryTimeField = "received_at"
+	// BySourceTime filters by when the source observed the event.
+	BySourceTime TelemetryTimeField = "source_time"
+)
+
 type TelemetryTimeRangeQuery struct {
 	Start      time.Time
 	End        time.Time
 	Attributes map[string]string
+	TimeField  TelemetryTimeField
 }
 
 func (q TelemetryTimeRangeQuery) Validate() error {
@@ -17,6 +28,11 @@ func (q TelemetryTimeRangeQuery) Validate() error {
 	}
 	if !q.End.IsZero() && q.Start.After(q.End) {
 		return fmt.Errorf("TelemetryTimeRangeQuery: Start (%v) is after End (%v)", q.Start, q.End)
+	}
+	switch q.TimeField {
+	case ByReceivedAt, BySourceTime:
+	default:
+		return fmt.Errorf("TelemetryTimeRangeQuery: unknown TimeField %q", q.TimeField)
 	}
 	return nil
 }
