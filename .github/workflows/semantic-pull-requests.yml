@@ -9,65 +9,33 @@ on:
       - reopened
       - synchronize
 
-permissions:
-  pull-requests: write
+permissions: {}
 
 jobs:
   validate-pr-title:
     name: Validate PR title
     runs-on: ubuntu-latest
     steps:
-      - name: Generate GitHub App token
-        id: app-token
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
-        with:
-          client-id: ${{ vars.APP_CLIENT_ID }}
-          private-key: ${{ secrets.APP_PRIVATE_KEY }}
-
-      - uses: amannn/action-semantic-pull-request@48f256284bd46cdaab1048c3721360e808335d50 # v6.1.1
-        id: lint_pr_title
+      - name: Check PR title follows Conventional Commits
         env:
-          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
-        with:
-          types: |
-            feat
-            fix
-            docs
-            style
-            refactor
-            perf
-            test
-            build
-            ci
-            chore
-            revert
-          scopes: |
-            deps
-            devops
-            security
-            deployment
-            architecture
-            github
-          requireScope: false
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          # Allowed commit types (keep in sync with CONTRIBUTING.md).
+          types='build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test'
 
-      - uses: marocchino/sticky-pull-request-comment@ce9fea08e4be7d9049893dc16adce10d344b6b2c # v4.0.0
-        # When the previous steps fails, the workflow would stop. By adding this
-        # condition you can continue the execution with the populated error message.
-        if: always() && (steps.lint_pr_title.outputs.error_message != null)
-        with:
-          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
-          header: pr-title-lint-error
-          message: |
-            We require pull request titles to follow the [Conventional Commits specification](https://www.conventionalcommits.org/en/v1.0.0/) and we detected that your proposed title needs to be adjusted.
+          # Allowed scopes. A scope is REQUIRED (matches the previous
+          # requireScope: true behaviour).
+          scopes='deps|devops|security|deployment|architecture|github'
 
-            ~~~
-            ${{ steps.lint_pr_title.outputs.error_message }}
-            ~~~
+          pattern="^(${types})\((${scopes})\)!?: [^ ].*$"
 
-      # Delete a previous comment when the issue has been resolved
-      - if: ${{ steps.lint_pr_title.outputs.error_message == null }}
-        uses: marocchino/sticky-pull-request-comment@ce9fea08e4be7d9049893dc16adce10d344b6b2c # v4.0.0
-        with:
-          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
-          header: pr-title-lint-error
-          delete: true
+          if [[ ! "$TITLE" =~ $pattern ]]; then
+            echo "::error::PR title does not follow Conventional Commits: ${TITLE}"
+            echo "Expected: <type>(<scope>): <description>"
+            echo "Example:  feat(devops): add runnable satellite image"
+            echo "Allowed types:  ${types//|/, }"
+            echo "Allowed scopes: ${scopes//|/, }"
+            echo "A scope is required. See CONTRIBUTING.md."
+            exit 1
+          fi
+          echo "PR title is valid: ${TITLE}"
